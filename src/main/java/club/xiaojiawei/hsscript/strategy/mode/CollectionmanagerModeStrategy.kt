@@ -1,11 +1,9 @@
 package club.xiaojiawei.hsscript.strategy.mode
 
 import club.xiaojiawei.hsscript.bean.GameRect
-import club.xiaojiawei.hsscriptbase.bean.LRunnable
-import club.xiaojiawei.hsscriptbase.config.EXTRA_THREAD_POOL
 import club.xiaojiawei.hsscript.strategy.AbstractModeStrategy
 import club.xiaojiawei.hsscript.utils.SystemUtil
-import java.util.concurrent.TimeUnit
+import club.xiaojiawei.hsscriptbase.enums.ModeEnum
 
 /**
  * 我的收藏
@@ -21,9 +19,7 @@ object CollectionmanagerModeStrategy : AbstractModeStrategy<Any?>() {
     }
 
     override fun afterEnter(t: Any?) {
-        addEnteredTask(EXTRA_THREAD_POOL.scheduleWithFixedDelay(LRunnable {
-            BACK_RECT.lClick()
-        }, DELAY_TIME, 500, TimeUnit.MILLISECONDS))
+        addEnteredTask(ScreenExit.leave(ModeEnum.COLLECTIONMANAGER, BACK_RECT))
     }
 
 }

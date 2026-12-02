@@ -10,7 +10,6 @@ import club.xiaojiawei.hsscript.strategy.AbstractModeStrategy
 import club.xiaojiawei.hsscript.strategy.mode.TournamentModeStrategy.BACK_RECT
 import club.xiaojiawei.hsscript.utils.GameUtil
 import club.xiaojiawei.hsscript.utils.SystemUtil
-import club.xiaojiawei.hsscriptbase.bean.LRunnable
 import club.xiaojiawei.hsscriptbase.config.EXTRA_THREAD_POOL
 import club.xiaojiawei.hsscriptbase.config.log
 import club.xiaojiawei.hsscriptbase.enums.ModeEnum
@@ -78,22 +77,7 @@ object AdventureModeStrategy : AbstractModeStrategy<Any?>() {
                 START_RECT.lClick()
             } else {
 //            退出该界面
-                addEnteredTask(
-                    EXTRA_THREAD_POOL.scheduleWithFixedDelay(
-                        LRunnable {
-                            if (PauseStatus.isPause) {
-                                cancelAllEnteredTasks()
-                            } else if (Mode.currMode === ModeEnum.ADVENTURE) {
-                                BACK_RECT.lClick()
-                            } else {
-                                cancelAllEnteredTasks()
-                            }
-                        },
-                        0,
-                        1000,
-                        TimeUnit.MILLISECONDS,
-                    ),
-                )
+                addEnteredTask(ScreenExit.leave(ModeEnum.ADVENTURE, BACK_RECT))
             }
         }
     }

@@ -1,5 +1,6 @@
 package club.xiaojiawei.hsscript.listener
 
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.bean.DownloaderParam
 import club.xiaojiawei.hsscript.bean.Release
 import club.xiaojiawei.hsscript.bean.ResumeDownloader
@@ -127,6 +128,13 @@ object VersionListener {
     @Suppress("DEPRECATION")
     fun execUpdate(versionFilePath: String) {
         if (updatingProperty.get()) return
+        if (OS.isMac) {
+            // 发布的安装包与 update.exe 均为 Windows 版本，macOS 需从源码重新构建（scripts/build-macos.sh）
+            val text = "macOS暂不支持软件内更新，请拉取最新源码后执行 scripts/build-macos.sh 重新构建"
+            log.warn { text }
+            SystemUtil.notice(text, forceNotify = true)
+            return
+        }
 
         synchronized(updatingProperty) {
             log.info { "开始更新软件【${versionFilePath}】" }

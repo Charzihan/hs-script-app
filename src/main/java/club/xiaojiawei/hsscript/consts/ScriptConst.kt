@@ -1,5 +1,6 @@
 package club.xiaojiawei.hsscript.consts
 
+import club.xiaojiawei.hsscript.platform.OS
 import java.awt.Toolkit
 import java.time.ZoneOffset
 
@@ -9,7 +10,11 @@ import java.time.ZoneOffset
  * @date 2023/7/3 21:12
  */
 
-val SCREEN_SCALE = Toolkit.getDefaultToolkit().screenResolution / 96.0
+/**
+ * 屏幕缩放比例（逻辑坐标 → 窗口 API 使用的坐标）。
+ * macOS 的窗口 API 与 JavaFX 都使用"点"作为单位，无需缩放。
+ */
+val SCREEN_SCALE = if (OS.isMac) 1.0 else Toolkit.getDefaultToolkit().screenResolution / 96.0
 
 const val GAME_CN_NAME: String = "炉石传说"
 const val PLATFORM_CN_NAME: String = "战网"

@@ -1,13 +1,12 @@
 package club.xiaojiawei.hsscript.strategy.mode
 
 import club.xiaojiawei.hsscript.bean.GameRect
-import club.xiaojiawei.hsscriptbase.bean.LRunnable
-import club.xiaojiawei.hsscriptbase.config.EXTRA_THREAD_POOL
 import club.xiaojiawei.hsscript.strategy.AbstractModeStrategy
-import java.util.concurrent.TimeUnit
+import club.xiaojiawei.hsscriptbase.enums.ModeEnum
 
 /**
- * 酒馆
+ * 酒馆。脚本不打酒馆战棋，进来了就点返回按钮回主界面；按钮被弹窗（每周任务、新赛季公告）挡住时
+ * 重启炉石，见 [ScreenExit]。
  * @author 肖嘉威
  * @date 2022/11/25 12:43
  */
@@ -19,12 +18,7 @@ object BaconModeStrategy : AbstractModeStrategy<Any?>() {
     }
 
     override fun afterEnter(t: Any?) {
-        addEnteredTask(EXTRA_THREAD_POOL.scheduleWithFixedDelay(
-            LRunnable { BACK_RECT.lClick() },
-            DELAY_TIME,
-            500,
-            TimeUnit.MILLISECONDS
-        ))
+        addEnteredTask(ScreenExit.leave(ModeEnum.BACON, BACK_RECT))
     }
 
 }

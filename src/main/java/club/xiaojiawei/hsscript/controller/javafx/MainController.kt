@@ -17,6 +17,7 @@ import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.enums.WindowEnum
 import club.xiaojiawei.hsscript.listener.VersionListener
 import club.xiaojiawei.hsscript.listener.WorkTimeListener
+import club.xiaojiawei.hsscript.remote.RemoteControl
 import club.xiaojiawei.hsscript.status.DeckStrategyManager
 import club.xiaojiawei.hsscript.status.PauseStatus
 import club.xiaojiawei.hsscript.status.WorkTimeStatus
@@ -186,6 +187,12 @@ class MainController : MainView() {
                 runModeBox.value = t1.runModes[0]
                 deckStrategyBox.value = t1
             }
+        }
+
+        // 远程控制修改模式/策略时，与在下拉框中手动选择相同
+        RemoteControl.uiSelector = { runMode, deckStrategy ->
+            runModeBox.value = runMode
+            deckStrategyBox.value = deckStrategy
         }
     }
 

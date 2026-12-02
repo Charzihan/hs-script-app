@@ -77,6 +77,33 @@
             </build>
         </profile>
         <profile>
+            <!-- macOS 发行包（scripts/build-macos.sh）。激活后默认的 jvm profile 会失效，因此这里同样设置 run.mode -->
+            <id>macos</id>
+            <activation>
+                <os>
+                    <family>mac</family>
+                </os>
+            </activation>
+            <properties>
+                <run.mode>jar</run.mode>
+                <hs.macos.dylib>${project.parent.basedir}/hs-script-macos/target/release/libhs_macos.dylib</hs.macos.dylib>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-assembly-plugin</artifactId>
+                        <configuration>
+                            <appendAssemblyId>true</appendAssemblyId>
+                            <descriptors combine.self="override">
+                                <descriptor>assembly-macos.xml</descriptor>
+                            </descriptors>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
             <id>jvm</id>
             <properties>
                 <run.mode>jar</run.mode>
@@ -183,22 +210,22 @@
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-controls</artifactId>
-            <classifier>win</classifier>
+            <classifier>${javafx.platform}</classifier>
         </dependency>
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-fxml</artifactId>
-            <classifier>win</classifier>
+            <classifier>${javafx.platform}</classifier>
         </dependency>
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-graphics</artifactId>
-            <classifier>win</classifier>
+            <classifier>${javafx.platform}</classifier>
         </dependency>
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-swing</artifactId>
-            <classifier>win</classifier>
+            <classifier>${javafx.platform}</classifier>
         </dependency>
         <!--JavaFX组件UI库-->
         <dependency>

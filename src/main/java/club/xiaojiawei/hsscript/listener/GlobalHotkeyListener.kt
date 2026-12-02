@@ -2,7 +2,9 @@ package club.xiaojiawei.hsscript.listener
 
 import club.xiaojiawei.hsscript.bean.HotKey
 import club.xiaojiawei.hsscript.dll.CSystemDll
+import club.xiaojiawei.hsscript.dll.MacNativeLib
 import club.xiaojiawei.hsscript.enums.ConfigEnum
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscriptbase.config.log
 import club.xiaojiawei.hsscript.status.PauseStatus
 import club.xiaojiawei.hsscript.utils.ConfigExUtil
@@ -14,6 +16,9 @@ import com.melloware.jintellitype.JIntellitypeConstants
 
 /**
  * 热键监听器
+ *
+ * Windows 使用 JIntellitype（RegisterHotKey）；macOS 使用 libhs_macos 中基于 Carbon RegisterEventHotKey 的实现，
+ * 两者使用相同的 [HotKey] 编码（AWT 键码 + JIntellitype 修饰键掩码）。
  * @author 肖嘉威
  * @date 2022/12/11 11:23
  */
@@ -25,9 +30,55 @@ object GlobalHotkeyListener : HotkeyListener {
 
     private const val HOT_KEY_CONSOLE = 333
 
-    init {
-        JIntellitype.getInstance().addHotKeyListener(this)
+    /** 热键注册后端 */
+    private interface Backend {
+        val isSupported: Boolean
+        fun register(id: Int, hotKey: HotKey): Boolean
+        fun unregister(id: Int)
     }
+
+    private object JIntellitypeBackend : Backend {
+        init {
+            JIntellitype.getInstance().addHotKeyListener(GlobalHotkeyListener)
+        }
+
+        override val isSupported: Boolean get() = JIntellitype.isJIntellitypeSupported()
+
+        override fun register(id: Int, hotKey: HotKey): Boolean {
+            JIntellitype.getInstance().registerHotKey(id, hotKey.modifier, hotKey.keyCode)
+            return true
+        }
+
+        override fun unregister(id: Int) = JIntellitype.getInstance().unregisterHotKey(id)
+    }
+
+    private object MacBackend : Backend {
+        /** 必须保持强引用，否则回调对象被 GC 后原生层会调用到已释放的内存 */
+        private val callback = object : MacNativeLib.HotkeyCallback {
+            override fun invoke(id: Int) {
+                // 回调发生在主线程（AppKit），耗时操作交给虚拟线程
+                Thread.ofVirtual().name("Hotkey VThread").start { onHotKey(id) }
+            }
+        }
+
+        init {
+            MacNativeLib.INSTANCE.hs_hotkey_set_callback(callback)
+        }
+
+        override val isSupported: Boolean get() = true
+
+        override fun register(id: Int, hotKey: HotKey): Boolean {
+            val ok = MacNativeLib.INSTANCE.hs_hotkey_register(id, hotKey.keyCode, hotKey.modifier)
+            if (!ok) log.warn { "注册热键[$hotKey]失败：${MacNativeLib.lastError()}" }
+            return ok
+        }
+
+        override fun unregister(id: Int) {
+            MacNativeLib.INSTANCE.hs_hotkey_unregister(id)
+        }
+    }
+
+    private val backend: Backend by lazy { if (OS.isMac) MacBackend else JIntellitypeBackend }
 
     fun reload() {
         unregister()
@@ -35,26 +86,22 @@ object GlobalHotkeyListener : HotkeyListener {
     }
 
     private fun register() {
-        if (JIntellitype.isJIntellitypeSupported()) {
+        if (backend.isSupported) {
             ConfigExUtil.getExitHotKey()?.let {
-                if (it.keyCode != 0) {
-                    JIntellitype.getInstance()
-                        .registerHotKey(HOT_KEY_EXIT, it.modifier, it.keyCode)
+                if (it.keyCode != 0 && backend.register(HOT_KEY_EXIT, it)) {
                     log.info { "退出热键：$it" }
                 }
             }
             ConfigExUtil.getPauseHotKey()?.let {
-                if (it.keyCode != 0) {
-                    JIntellitype.getInstance()
-                        .registerHotKey(HOT_KEY_PAUSE, it.modifier, it.keyCode)
+                if (it.keyCode != 0 && backend.register(HOT_KEY_PAUSE, it)) {
                     log.info { "开始/暂停热键：$it" }
                 }
             }
             if (ConfigUtil.getBoolean(ConfigEnum.ENABLE_CONSOLE_HOTKEY)){
                 val hotKey = HotKey(JIntellitypeConstants.MOD_ALT, 'A'.code)
-                JIntellitype.getInstance()
-                    .registerHotKey(HOT_KEY_CONSOLE, hotKey.modifier, hotKey.keyCode)
-                log.info { "控制台热键：${hotKey}" }
+                if (backend.register(HOT_KEY_CONSOLE, hotKey)) {
+                    log.info { "控制台热键：${hotKey}" }
+                }
             }
         } else {
             log.warn { "当前系统不支持设置热键" }
@@ -62,9 +109,9 @@ object GlobalHotkeyListener : HotkeyListener {
     }
 
     private fun unregister() {
-        if (JIntellitype.isJIntellitypeSupported()) {
-            JIntellitype.getInstance().unregisterHotKey(HOT_KEY_PAUSE)
-            JIntellitype.getInstance().unregisterHotKey(HOT_KEY_EXIT)
+        if (backend.isSupported) {
+            backend.unregister(HOT_KEY_PAUSE)
+            backend.unregister(HOT_KEY_EXIT)
         }
     }
 

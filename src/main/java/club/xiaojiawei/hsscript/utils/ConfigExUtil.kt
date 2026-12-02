@@ -12,7 +12,9 @@ import club.xiaojiawei.hsscript.bean.single.repository.AbstractRepository
 import club.xiaojiawei.hsscript.bean.single.repository.CustomRepository
 import club.xiaojiawei.hsscript.bean.single.repository.GiteeRepository
 import club.xiaojiawei.hsscript.bean.single.repository.GithubRepository
-import club.xiaojiawei.hsscript.consts.GAME_PROGRAM_NAME
+import club.xiaojiawei.hsscript.consts.GAME_INSTALL_MARKER_NAME
+import club.xiaojiawei.hsscript.platform.MacAppLocator
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.consts.PLATFORM_PROGRAM_NAME
 import club.xiaojiawei.hsscript.dll.CSystemDll
 import club.xiaojiawei.hsscript.enums.ConfigEnum
@@ -47,7 +49,7 @@ object ConfigExUtil {
     fun storeGamePath(gameInstallPath: String?): Boolean {
         gameInstallPath ?: return false
 
-        if (Path.of(gameInstallPath, GAME_PROGRAM_NAME).toFile().exists()) {
+        if (Path.of(gameInstallPath, GAME_INSTALL_MARKER_NAME).toFile().exists()) {
             ConfigUtil.putString(ConfigEnum.GAME_PATH, gameInstallPath)
             return true
         }
@@ -56,6 +58,12 @@ object ConfigExUtil {
 
     fun storePlatformPath(platformInstallPath: String?): Boolean {
         platformInstallPath ?: return false
+        if (OS.isMac) {
+            // macOS 保存 Battle.net.app 的路径
+            val app = MacAppLocator.normalizePlatformApp(platformInstallPath) ?: return false
+            ConfigUtil.putString(ConfigEnum.PLATFORM_PATH, app.absolutePath)
+            return true
+        }
         val programAbsolutePath =
             if (platformInstallPath.endsWith(".exe")) {
                 platformInstallPath

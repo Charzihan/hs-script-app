@@ -9,6 +9,10 @@ import club.xiaojiawei.hsscript.dll.width
 import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.enums.ProgramPermissionEnum
 import club.xiaojiawei.hsscript.listener.WorkTimeListener
+import club.xiaojiawei.hsscript.platform.MacAppLocator
+import club.xiaojiawei.hsscript.platform.MacBattleNet
+import club.xiaojiawei.hsscript.platform.OS
+import club.xiaojiawei.hsscript.platform.WindowApi
 import club.xiaojiawei.hsscript.status.Mode
 import club.xiaojiawei.hsscript.status.PauseStatus
 import club.xiaojiawei.hsscript.status.ScriptStatus
@@ -22,10 +26,7 @@ import club.xiaojiawei.hsscriptbase.util.isFalse
 import club.xiaojiawei.hsscriptbase.util.randomSelectOrNull
 import club.xiaojiawei.hsscriptcardsdk.status.WAR
 import com.sun.jna.WString
-import com.sun.jna.platform.win32.Kernel32
-import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinDef
-import com.sun.jna.platform.win32.WinUser
 import com.sun.jna.platform.win32.WinUser.SWP_NOMOVE
 import com.sun.jna.platform.win32.WinUser.SWP_NOZORDER
 import java.awt.Point
@@ -467,6 +468,10 @@ object GameUtil {
                 log.error { PLATFORM_CN_NAME + "路径为空" }
                 return
             }
+            if (OS.isMac) {
+                launchMacPlatform(platformPath, PLATFORM_LAUNCH_GAME_ARG)
+                return
+            }
             if (ConfigUtil.getBoolean(ConfigEnum.PREVENT_ADMIN_LAUNCH_GAME)) {
                 CSystemDll.launchAsNormalUser(
                     platformPath, listOf(
@@ -485,10 +490,44 @@ object GameUtil {
     @Suppress("DEPRECATION")
     fun launchPlatform() {
         try {
+            if (OS.isMac) {
+                launchMacPlatform(ConfigUtil.getString(ConfigEnum.PLATFORM_PATH))
+                return
+            }
             Runtime.getRuntime().exec("\"${ConfigUtil.getString(ConfigEnum.PLATFORM_PATH)}\"")
         } catch (e: IOException) {
             log.error(e) { "启动${PLATFORM_CN_NAME}异常" }
         }
+    }
+
+    /** 让战网启动炉石（WTCG 是炉石在战网中的产品代号） */
+    const val PLATFORM_LAUNCH_GAME_ARG = "--exec=launch WTCG"
+
+    /**
+     * macOS 启动战网并传参：
+     * - 战网未运行：通过 LaunchServices（`open -a ... --args`）正常启动，参数交给新启动的战网
+     *   （战网启动时并不处理启动游戏的参数，之后还要再转交一次，时机见 [MacBattleNet.handOffWaitMs]）；
+     * - 战网已运行：`open` 会丢弃参数，因此直接运行包内的可执行文件，
+     *   由它把命令转交给已运行的实例（与 Windows 上再次运行 Battle.net.exe 相同）。
+     */
+    private fun launchMacPlatform(platformPath: String, vararg args: String) {
+        val app = MacAppLocator.normalizePlatformApp(platformPath) ?: run {
+            log.error { "${PLATFORM_CN_NAME}路径无效: $platformPath" }
+            return
+        }
+        val openArgs = if (args.isEmpty()) emptyArray() else arrayOf("--args", *args)
+        val running = isAliveOfPlatform()
+        if (args.isEmpty() || !running) {
+            if (!running) MacBattleNet.noteLaunchRequested()
+            CMDUtil.directExec("/usr/bin/open", "-a", app.absolutePath, *openArgs)
+            return
+        }
+        val executable = MacAppLocator.bundleExecutable(app) ?: run {
+            log.warn { "未找到${app}的可执行文件，改用open启动" }
+            CMDUtil.directExec("/usr/bin/open", "-a", app.absolutePath, *openArgs)
+            return
+        }
+        MacBattleNet.handOff(executable.absolutePath, *args)
     }
 
     /**
@@ -620,12 +659,27 @@ object GameUtil {
 
     fun hidePlatformWindow() {
         val platformHWND = findPlatformHWND()
-        if (platformHWND != null && !User32.INSTANCE.ShowWindow(platformHWND, WinUser.SW_MINIMIZE)) {
-            log.warn { "最小化${PLATFORM_CN_NAME}窗口异常，错误代码：" + Kernel32.INSTANCE.GetLastError() }
+        if (platformHWND != null && !WindowApi.INSTANCE.minimize(platformHWND)) {
+            log.warn { "最小化${PLATFORM_CN_NAME}窗口异常，" + WindowApi.INSTANCE.lastError() }
         }
     }
 
-    fun isAliveOfGame(): Boolean = CSystemDll.INSTANCE.isProcessRunning(GAME_PROGRAM_NAME)
+    /**
+     * 最近一次看到炉石进程还在运行的时间（毫秒），还没看到过时为 0。
+     * macOS 上用来避开炉石刚退出的那几秒，见 [MacBattleNet.gameExitWaitMs]。
+     */
+    @Volatile
+    var gameLastAliveAt = 0L
+        private set
+
+    fun isAliveOfGame(): Boolean = CSystemDll.INSTANCE.isProcessRunning(GAME_PROGRAM_NAME).also {
+        if (it) noteGameAlive()
+    }
+
+    /** 刚刚从别处得知炉石还在运行（例如它刚写了一行日志） */
+    fun noteGameAlive() {
+        gameLastAliveAt = System.currentTimeMillis()
+    }
 
     fun isAliveOfPlatform(): Boolean = CSystemDll.INSTANCE.isProcessRunning(PLATFORM_PROGRAM_NAME)
 
@@ -641,6 +695,8 @@ object GameUtil {
     }
 
     fun findGameHWND(): WinDef.HWND? {
+        // macOS 没有窗口类名，且读取窗口标题需要屏幕录制权限，直接按进程查找
+        if (OS.isMac) return CSystemDll.INSTANCE.findWindowsByProcessName(GAME_PROGRAM_NAME)
         val hwnd =
             (SystemUtil.findHWND("UnityWndClass", GAME_CN_NAME) ?: SystemUtil.findHWND("UnityWndClass", GAME_US_NAME)
             ?: CSystemDll.INSTANCE.findWindowsByProcessName(GAME_PROGRAM_NAME)) ?: SystemUtil.findHWND(
@@ -650,21 +706,25 @@ object GameUtil {
         return hwnd
     }
 
-    fun findPlatformHWND(): WinDef.HWND? = SystemUtil.findHWND("Chrome_WidgetWin_0", PLATFORM_CN_NAME) ?: let {
+    fun findPlatformHWND(): WinDef.HWND? = if (OS.isMac) {
+        CSystemDll.INSTANCE.findWindowsByProcessName(PLATFORM_PROGRAM_NAME)
+    } else SystemUtil.findHWND("Chrome_WidgetWin_0", PLATFORM_CN_NAME) ?: let {
         SystemUtil.findHWND(
             "Chrome_WidgetWin_0",
             PLATFORM_US_NAME
         )
     }
 
-    fun findLoginPlatformHWND(): WinDef.HWND? = SystemUtil.findHWND("Qt5151QWindowIcon", PLATFORM_LOGIN_CN_NAME)
+    /** macOS 的战网在主窗口内登录，没有独立的登录窗口 */
+    fun findLoginPlatformHWND(): WinDef.HWND? =
+        if (OS.isMac) null else SystemUtil.findHWND("Qt5151QWindowIcon", PLATFORM_LOGIN_CN_NAME)
 
     /**
      * 更新游戏窗口信息
      */
     fun updateGameRect(gameHWND: WinDef.HWND? = ScriptStatus.gameHWND) {
         SystemUtil.updateRECT(gameHWND, ScriptStatus.GAME_RECT)
-        if (ConfigUtil.getBoolean(ConfigEnum.AUTO_REFRESH_GAME_TASK) && User32.INSTANCE.IsWindow(gameHWND)) {
+        if (ConfigUtil.getBoolean(ConfigEnum.AUTO_REFRESH_GAME_TASK) && WindowApi.INSTANCE.isWindow(gameHWND)) {
             ScriptStatus.GAME_RECT.run {
                 val height = bottom - top
                 val width = right - left
@@ -685,15 +745,7 @@ object GameUtil {
         val newWidth =
             (newHeight * GameRationConst.GAME_WINDOW_APPROPRIATE_WIDTH_HEIGHT_RATIO).toInt()
         log.info { "newWidth:$newWidth , newHeight:$newHeight" }
-        User32.INSTANCE.SetWindowPos(
-            gameHWND,
-            null,
-            0,
-            0,
-            newWidth,
-            newHeight,
-            SWP_NOMOVE or SWP_NOZORDER
-        )
+        WindowApi.INSTANCE.setWindowPos(gameHWND, 0, 0, newWidth, newHeight, SWP_NOMOVE or SWP_NOZORDER)
     }
 
     /**
@@ -734,6 +786,11 @@ object GameUtil {
     }
 
     fun killPlatform() {
+        if (OS.isMac) {
+            // 等待战网真正退出：不等待就重新启动会把命令发给正在退出的战网，导致其崩溃
+            MacBattleNet.quit()
+            return
+        }
         val platformHWND: WinDef.HWND? = findPlatformHWND()
         val loginPlatformHWND: WinDef.HWND? = findLoginPlatformHWND()
         if (platformHWND != null || loginPlatformHWND != null) {

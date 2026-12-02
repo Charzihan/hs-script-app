@@ -1,7 +1,7 @@
 package club.xiaojiawei.hsscript.service
 
 import club.xiaojiawei.hsscript.consts.SCREEN_SCALE
-import club.xiaojiawei.hsscript.dll.User32ExDll
+import club.xiaojiawei.hsscript.platform.WindowApi
 import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.enums.SCREEN_HEIGHT
 import club.xiaojiawei.hsscript.listener.WorkTimeListener
@@ -65,15 +65,7 @@ object PlatformWindowReductionFactorService : Service<Float>() {
         hwnd ?: return
         if (scale < 1) return
         val height = SCREEN_HEIGHT * SCREEN_SCALE / scale
-        User32ExDll.INSTANCE.SetWindowPos(
-            hwnd,
-            null,
-            0,
-            0,
-            height.toInt(),
-            height.toInt(),
-            SWP_NOZORDER or SWP_NOMOVE,
-        )
+        WindowApi.INSTANCE.setWindowPos(hwnd, 0, 0, height.toInt(), height.toInt(), SWP_NOZORDER or SWP_NOMOVE)
     }
 
     override fun execValueChanged(

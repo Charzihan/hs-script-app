@@ -4,6 +4,7 @@ import club.xiaojiawei.hsscript.bean.GameRect
 import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.listener.WorkTimeListener
 import club.xiaojiawei.hsscript.listener.log.PowerLogListener
+import club.xiaojiawei.hsscript.listener.log.PresenceLogListener
 import club.xiaojiawei.hsscript.status.DeckStrategyManager
 import club.xiaojiawei.hsscript.status.Mode
 import club.xiaojiawei.hsscript.status.PauseStatus
@@ -61,7 +62,8 @@ object TournamentModeStrategy : AbstractModeStrategy<Any?>() {
                     if (PauseStatus.isPause) {
                         cancelAllWantEnterTasks()
                     } else if (Mode.currMode == ModeEnum.HUB) {
-                        TOURNAMENT_MODE_RECT.lClick()
+                        // 商店开着时这个位置是商品：等它关上（HubModeStrategy.closeShopWhileShown）再点
+                        if (!PresenceLogListener.shopShown) TOURNAMENT_MODE_RECT.lClick()
                     } else if (Mode.currMode == ModeEnum.GAME_MODE) {
                         cancelAllWantEnterTasks()
                         BACK_RECT.lClick()

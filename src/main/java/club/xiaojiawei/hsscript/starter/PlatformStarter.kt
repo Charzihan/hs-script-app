@@ -2,6 +2,8 @@ package club.xiaojiawei.hsscript.starter
 
 import club.xiaojiawei.hsscript.consts.PLATFORM_CN_NAME
 import club.xiaojiawei.hsscript.enums.ConfigEnum
+import club.xiaojiawei.hsscript.platform.MacBattleNet
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.utils.GameUtil
 import club.xiaojiawei.hsscript.utils.getBoolean
 import club.xiaojiawei.hsscriptbase.config.LAUNCH_PROGRAM_THREAD_POOL
@@ -16,6 +18,12 @@ import java.util.concurrent.TimeUnit
 class PlatformStarter : AbstractStarter() {
 
     public override fun execStart() {
+        if (OS.isMac) {
+            // 崩溃报告窗口会挡住登录窗口和游戏
+            MacBattleNet.closeCrashDialogs()
+            // 同时运行着多个战网时只留下最新的（其余的已经收不到启动命令）
+            MacBattleNet.closeRedundantInstances()
+        }
         if (GameUtil.isAliveOfGame()) {
             next()
             return

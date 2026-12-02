@@ -6,6 +6,7 @@ import club.xiaojiawei.hsscript.config.StarterConfig
 import club.xiaojiawei.hsscript.consts.PLATFORM_CN_NAME
 import club.xiaojiawei.hsscript.dll.CSystemDll
 import club.xiaojiawei.hsscript.enums.ConfigEnum
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.utils.ConfigUtil
 import club.xiaojiawei.hsscript.utils.GameUtil
 import club.xiaojiawei.hsscript.utils.SystemUtil
@@ -24,6 +25,10 @@ class LoginPlatformStarter : AbstractStarter() {
 
     override fun execStart() {
         if (GameUtil.isAliveOfGame()) {
+            startNextStarter()
+            return
+        } else if (OS.isMac) {
+            // macOS 的战网在启动后几秒才显示登录页，由 GameStarter 在等待游戏启动时检测并登录（MacBattleNet）
             startNextStarter()
             return
         } else if (ConfigUtil.getString(ConfigEnum.PLATFORM_PASSWORD).isBlank()) {

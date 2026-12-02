@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HS Control</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1d2129; --muted: #6b7280; --line: #e3e6eb;
+    --accent: #2563eb; --accent-text: #ffffff; --good: #15803d; --warn: #b45309; --bad: #b91c1c;
+    --chip: #eef1f5; --log-bg: #0f172a; --log-text: #cbd5e1;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --card: #161b22; --text: #e6edf3; --muted: #8b949e; --line: #2b313a;
+      --accent: #3b82f6; --accent-text: #ffffff; --good: #3fb950; --warn: #d29922; --bad: #f85149;
+      --chip: #21262d; --log-bg: #010409; --log-text: #c9d1d9;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 40px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; font-weight: 650; }
+  .conn { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--good); } .dot.off { background: var(--bad); }
+  .spacer { flex: 1; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .wide { grid-column: 1 / -1; }
+  .state { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .big { font-size: 22px; font-weight: 650; }
+  .big.running { color: var(--good); } .big.paused { color: var(--warn); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin-top: 12px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--chip); color: var(--text);
+           border-radius: 7px; padding: 7px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button.danger { color: var(--bad); }
+  .modes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .modes button[aria-pressed="true"], .slots button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  select { width: 100%; font: inherit; padding: 7px 8px; border-radius: 7px; border: 1px solid var(--line);
+           background: var(--card); color: var(--text); margin-bottom: 12px; }
+  .slots { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; margin-bottom: 12px; }
+  .slots button { padding: 7px 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row.gap { margin-top: 12px; }
+  .check { display: inline-flex; gap: 6px; align-items: center; }
+  .num { width: 6em; font: inherit; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--line);
+         background: var(--card); color: var(--text); }
+  .num:disabled { opacity: .5; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .msg { font-size: 12px; margin-top: 8px; min-height: 1em; }
+  .msg.err { color: var(--bad); } .msg.ok { color: var(--good); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat b { display: block; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .match { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .side { background: var(--chip); border-radius: 8px; padding: 8px 10px; }
+  .side span { color: var(--muted); font-size: 12px; display: block; }
+  .logbar { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .logbar label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 4px; align-items: center; }
+  pre { margin: 0; background: var(--log-bg); color: var(--log-text); border-radius: 8px; padding: 10px 12px;
+        height: 340px; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .lw { color: #fbbf24; } .le { color: #f87171; }
+  .login { max-width: 420px; margin: 12vh auto; }
+  .login input { width: 100%; font: inherit; padding: 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--text); margin: 8px 0 12px; }
+  .confirm { display: inline-flex; gap: 6px; align-items: center; }
+  .field { display: block; margin-bottom: 10px; }
+  .field span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .field input { width: 100%; font: inherit; padding: 7px 8px; border-radius: 7px; border: 1px solid var(--line);
+                 background: var(--card); color: var(--text); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <section id="login" class="card login" hidden>
+    <h2>Connect</h2>
+    <p>Paste the access token from <code>config/remote-control.token</code>, or open this page with <code>hsctl gui</code>.</p>
+    <input id="tokenInput" type="password" autocomplete="off" placeholder="token">
+    <button class="primary" id="tokenSave">Connect</button>
+    <div class="msg err" id="loginMsg"></div>
+  </section>
+
+  <div id="app" hidden>
+    <header>
+      <h1>Hearthstone Script</h1>
+      <span class="conn"><span class="dot" id="connDot"></span><span id="connText">connecting…</span></span>
+      <span class="spacer"></span>
+      <span class="conn" id="version"></span>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Script</h2>
+        <div class="state">
+          <span class="big" id="stateText">–</span>
+          <span class="spacer"></span>
+          <button class="primary" id="toggleBtn" disabled>–</button>
+        </div>
+        <dl class="kv">
+          <dt>Screen</dt><dd id="screen">–</dd>
+          <dt>Schedule</dt><dd id="working">–</dd>
+          <dt>Mode</dt><dd id="curMode">–</dd>
+          <dt>Strategy</dt><dd id="curStrategy">–</dd>
+          <dt>Deck slots</dt><dd id="curSlots">–</dd>
+        </dl>
+        <div id="matchBox" hidden>
+          <div class="hint" id="matchTitle"></div>
+          <div class="match">
+            <div class="side"><span>You</span><b id="meLine">–</b></div>
+            <div class="side"><span id="rivalName">Opponent</span><b id="rivalLine">–</b></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Mode &amp; strategy</h2>
+        <div class="modes" id="modes"></div>
+        <select id="strategy" aria-label="Deck strategy"></select>
+        <div class="row"><button class="primary" id="applySel" disabled>Apply</button></div>
+        <div class="hint">Takes effect from the next match.</div>
+        <div class="msg" id="selMsg"></div>
+      </section>
+
+      <section class="card">
+        <h2>Deck slots</h2>
+        <div class="slots" id="slots"></div>
+        <div class="row"><button class="primary" id="applySlots" disabled>Save</button></div>
+        <div class="hint">Which saved deck positions (1–9) the script picks from.</div>
+        <div class="msg" id="slotMsg"></div>
+      </section>
+
+      <section class="card">
+        <h2>Concede</h2>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="concedeOn"> Concede at my turn</label>
+          <input type="number" class="num" id="concedeTurn" min="0" max="99999" step="1" value="10" aria-label="Turn to concede at">
+        </div>
+        <div class="row gap"><button class="primary" id="applyConcede" disabled>Save</button><span class="hint" id="concedeNow"></span></div>
+        <div class="hint">Checked at the start of each of the script's turns, so it also applies to a match in progress.
+          Same setting as 超回合投降 in the strategy settings.</div>
+        <div class="msg" id="concedeMsg"></div>
+      </section>
+
+      <section class="card">
+        <h2>Battle.net login</h2>
+        <label class="field"><span>Account (email or phone)</span>
+          <input id="bnetAccount" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="320"></label>
+        <label class="field"><span>Password</span>
+          <input id="bnetPassword" type="password" autocomplete="new-password" maxlength="256"></label>
+        <div class="row"><button class="primary" id="saveBnet" disabled>Save</button>
+          <button id="clearBnet" disabled>Forget password</button></div>
+        <div class="hint" id="bnetNow"></div>
+        <div class="hint">Used to log Battle.net back in when it shows its login screen (for example after a crash).
+          Stored in the script's config file inside the VM; the password is never shown again.
+          Accounts with an authenticator still need you to approve the login.</div>
+        <div class="msg" id="bnetMsg"></div>
+      </section>
+
+      <section class="card">
+        <h2>This session</h2>
+        <div class="stats">
+          <div class="stat"><b id="sMatches">–</b><span>matches</span></div>
+          <div class="stat"><b id="sWins">–</b><span>wins</span></div>
+          <div class="stat"><b id="sRate">–</b><span>win rate</span></div>
+          <div class="stat"><b id="sStreak">–</b><span>win streak</span></div>
+          <div class="stat"><b id="sMinutes">–</b><span>minutes</span></div>
+          <div class="stat"><b id="sExp">–</b><span>XP</span></div>
+        </div>
+      </section>
+
+      <section class="card wide">
+        <h2>Log</h2>
+        <div class="logbar">
+          <label><input type="checkbox" id="logFollow" checked> follow</label>
+          <label><input type="checkbox" id="logQuiet" checked> hide card text</label>
+          <span class="spacer"></span>
+          <span class="confirm" id="quitArea">
+            <button class="danger" id="quitBtn">Quit script</button>
+          </span>
+        </div>
+        <pre id="log"></pre>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const MODE_NAMES = { STANDARD: "Standard", WILD: "Wild", CASUAL: "Casual", PRACTICE: "Practice",
+                       CLASSIC: "Classic", TWIST: "Twist", BACON: "Battlegrounds" };
+  const TOKEN_KEY = "hs-control-token";
+
+  let token = "";
+  let status = null;
+  let pickedMode = null;      // mode chosen in the panel but not applied yet
+  let pickedSlots = null;     // deck slots chosen but not saved yet
+  let busy = false;
+
+  function store(get, value) {
+    try { return get ? localStorage.getItem(TOKEN_KEY) : localStorage.setItem(TOKEN_KEY, value); } catch { return null; }
+  }
+
+  function readToken() {
+    const m = location.hash.match(/token=([0-9a-fA-F]+)/);
+    if (m) {
+      store(false, m[1]);
+      history.replaceState(null, "", location.pathname);
+      return m[1];
+    }
+    return store(true) || "";
+  }
+
+  async function api(path, body) {
+    const res = await fetch(path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: Object.assign({ "Authorization": "Bearer " + token },
+                             body === undefined ? {} : { "Content-Type": "application/json" }),
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    });
+    let data = {};
+    try { data = await res.json(); } catch { /* not JSON */ }
+    if (res.status === 401) { showLogin("The token was rejected."); throw new Error("unauthorized"); }
+    if (!res.ok || data.ok === false) throw new Error(data.error || ("HTTP " + res.status));
+    return data;
+  }
+
+  function showLogin(message) {
+    $("app").hidden = true; $("login").hidden = false;
+    $("loginMsg").textContent = message || "";
+  }
+
+  function setConn(on, text) {
+    $("connDot").className = "dot " + (on ? "on" : "off");
+    $("connText").textContent = text;
+  }
+
+  function modeLabel(m) { return m ? (MODE_NAMES[m.name] || m.name) + " · " + m.label : "–"; }
+
+  function render(s) {
+    status = s;
+    $("version").textContent = s.version || "";
+    const paused = s.paused;
+    $("stateText").textContent = paused ? "Paused" : "Running";
+    $("stateText").className = "big " + (paused ? "paused" : "running");
+    const tb = $("toggleBtn");
+    tb.textContent = paused ? "Resume" : "Pause";
+    tb.disabled = busy;
+    $("screen").textContent = s.screen ? s.screen.label + " (" + s.screen.name + ")" : "–";
+    $("working").textContent = paused ? "–" : (s.working ? "playing now" : "waiting for its working hours");
+    $("curMode").textContent = modeLabel(s.runMode);
+    $("curStrategy").textContent = s.strategy ? s.strategy.name : "–";
+    $("curSlots").textContent = (s.deckSlots || []).join(", ") || "–";
+
+    const m = s.match;
+    $("matchBox").hidden = !m;
+    if (m) {
+      $("matchTitle").textContent = "In a match · turn " + (m.turn ?? "?") + " · " + (m.myTurn ? "your turn" : "opponent's turn");
+      $("rivalName").textContent = m.opponent || "Opponent";
+      const line = (p) => p ? ((p.health ?? "?") + " HP · " + (p.manaUsed ?? 0) + "/" + (p.mana ?? 0) + " mana") : "–";
+      $("meLine").textContent = line(m.me);
+      $("rivalLine").textContent = line(m.rival);
+    }
+
+    const st = s.stats || {};
+    $("sMatches").textContent = st.matches ?? "–";
+    $("sWins").textContent = st.wins ?? "–";
+    $("sRate").textContent = st.matches ? Math.round(100 * st.wins / st.matches) + "%" : "–";
+    $("sStreak").textContent = st.winStreak ?? "–";
+    $("sMinutes").textContent = st.minutes ?? "–";
+    $("sExp").textContent = st.exp ?? "–";
+
+    renderModes(s);
+    renderSlots(s);
+    renderConcede(s);
+    renderBnet(s);
+  }
+
+  // Battle.net login: the account follows the script until edited; the password field is write-only.
+  let bnetDirty = false;
+  function renderBnet(s) {
+    const b = s.battleNet || {};
+    $("bnetNow").textContent = b.passwordSaved
+      ? "Saved" + (b.account ? " for " + b.account : " (password only; the account Battle.net remembers is used)") + "."
+      : "Not set: if Battle.net logs out, the script waits until you log in yourself.";
+    if (!bnetDirty) $("bnetAccount").value = b.account || "";
+    $("bnetPassword").placeholder = b.passwordSaved ? "saved (leave empty to keep it)" : "";
+    const accountChanged = $("bnetAccount").value.trim() !== (b.account || "");
+    $("saveBnet").disabled = busy || !(accountChanged || $("bnetPassword").value);
+    $("clearBnet").disabled = busy || !b.passwordSaved;
+  }
+  $("bnetAccount").oninput = () => { bnetDirty = true; renderBnet(status); };
+  $("bnetPassword").oninput = () => renderBnet(status);
+
+  // Concede setting: follow the script's value until the user edits the fields.
+  let concedeDirty = false;
+  function concedeWanted() {
+    if (!$("concedeOn").checked) return -1;
+    const n = Number($("concedeTurn").value);
+    return Number.isInteger(n) && n >= 0 && n <= 99999 ? n : NaN;
+  }
+  function renderConcede(s) {
+    const current = s.surrenderTurn ?? -1;
+    $("concedeNow").textContent = current < 0 ? "now: off" : "now: at turn " + current;
+    if (!concedeDirty) {
+      $("concedeOn").checked = current >= 0;
+      if (current >= 0) $("concedeTurn").value = current;
+    }
+    $("concedeTurn").disabled = !$("concedeOn").checked;
+    const wanted = concedeWanted();
+    $("applyConcede").disabled = busy || Number.isNaN(wanted) || wanted === current;
+  }
+  $("concedeOn").onchange = () => { concedeDirty = true; renderConcede(status); };
+  $("concedeTurn").oninput = () => { concedeDirty = true; renderConcede(status); };
+
+  function renderModes(s) {
+    const box = $("modes");
+    const current = s.runMode ? s.runMode.name : null;
+    const mode = pickedMode || current;
+    box.replaceChildren(...s.modes.filter((m) => m.enabled).map((m) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = MODE_NAMES[m.name] || m.name;
+      b.title = m.label;
+      b.setAttribute("aria-pressed", String(m.name === mode));
+      b.onclick = () => { pickedMode = m.name; renderModes(status); };
+      return b;
+    }));
+    const sel = $("strategy");
+    const keep = sel.value;
+    const options = s.strategies.filter((x) => !mode || x.modes.includes(mode));
+    sel.replaceChildren(...options.map((x) => {
+      const o = document.createElement("option");
+      o.value = x.id; o.textContent = x.name;
+      if (x.description) o.title = x.description;
+      return o;
+    }));
+    const wanted = options.find((x) => x.id === keep) ? keep
+                 : (s.strategy && options.find((x) => x.id === s.strategy.id) ? s.strategy.id : (options[0] || {}).id);
+    if (wanted) sel.value = wanted;
+    const changed = (mode && mode !== current) || (sel.value && (!s.strategy || sel.value !== s.strategy.id));
+    $("applySel").disabled = busy || !options.length || !changed;
+  }
+
+  function renderSlots(s) {
+    const chosen = new Set(pickedSlots || s.deckSlots || []);
+    $("slots").replaceChildren(...Array.from({ length: 9 }, (_, i) => {
+      const n = i + 1;
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = n;
+      b.setAttribute("aria-pressed", String(chosen.has(n)));
+      b.onclick = () => {
+        const next = new Set(pickedSlots || s.deckSlots || []);
+        next.has(n) ? next.delete(n) : next.add(n);
+        pickedSlots = [...next].sort((a, b) => a - b);
+        renderSlots(status);
+      };
+      return b;
+    }));
+    const same = pickedSlots === null || JSON.stringify(pickedSlots) === JSON.stringify(s.deckSlots);
+    $("applySlots").disabled = busy || same || !(pickedSlots && pickedSlots.length);
+  }
+
+  function say(id, text, ok) { const el = $(id); el.textContent = text; el.className = "msg " + (ok ? "ok" : "err"); }
+
+  async function act(fn) {
+    busy = true; if (status) render(status);
+    try { await fn(); } finally { busy = false; await refresh(); }
+  }
+
+  $("toggleBtn").onclick = () => act(async () => {
+    await api(status && status.paused ? "/api/resume" : "/api/pause", {});
+  });
+
+  $("applySel").onclick = () => act(async () => {
+    try {
+      const r = await api("/api/select", { mode: pickedMode || (status.runMode && status.runMode.name), strategy: $("strategy").value });
+      pickedMode = null;
+      say("selMsg", "Now " + (MODE_NAMES[r.runMode.name] || r.runMode.name) + " with " + r.strategy.name + "." + (r.note ? " " + r.note.join(" ") : ""), true);
+    } catch (e) { say("selMsg", e.message, false); }
+  });
+
+  $("applySlots").onclick = () => act(async () => {
+    try {
+      const r = await api("/api/deck", { slots: pickedSlots });
+      pickedSlots = null;
+      say("slotMsg", "Deck slots: " + r.deckSlots.join(", ") + "." + (r.note ? " " + r.note.join(" ") : ""), true);
+    } catch (e) { say("slotMsg", e.message, false); }
+  });
+
+  $("applyConcede").onclick = () => act(async () => {
+    try {
+      const r = await api("/api/surrender", { turn: concedeWanted() });
+      concedeDirty = false;
+      say("concedeMsg", (r.surrenderTurn === null ? "Auto-concede is off." : "Concedes at turn " + r.surrenderTurn + ".") +
+                        (r.note ? " " + r.note.join(" ") : ""), true);
+    } catch (e) { say("concedeMsg", e.message, false); }
+  });
+
+  $("saveBnet").onclick = () => act(async () => {
+    const body = { account: $("bnetAccount").value.trim() };
+    if ($("bnetPassword").value) body.password = $("bnetPassword").value;
+    try {
+      const r = await api("/api/battlenet", body);
+      $("bnetPassword").value = ""; bnetDirty = false;
+      say("bnetMsg", "Saved" + (r.battleNet.account ? " for " + r.battleNet.account : "") + ".", true);
+    } catch (e) { say("bnetMsg", e.message, false); }
+  });
+
+  $("clearBnet").onclick = () => act(async () => {
+    try {
+      await api("/api/battlenet", { password: "" });
+      $("bnetPassword").value = "";
+      say("bnetMsg", "Password removed; auto-login is off.", true);
+    } catch (e) { say("bnetMsg", e.message, false); }
+  });
+
+  // Quit needs a second click, since the script has to be restarted inside the VM afterwards.
+  function el(tag, cls, text) { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; }
+  const quitBtn = $("quitBtn");
+  quitBtn.onclick = () => {
+    const area = $("quitArea");
+    const label = el("span", "hint", "Quit the script?");
+    const sure = el("button", "danger", "Yes, quit");
+    const cancel = el("button", "", "Cancel");
+    cancel.onclick = () => area.replaceChildren(quitBtn);
+    sure.onclick = async () => {
+      try { await api("/api/quit", {}); label.textContent = "The script is closing."; sure.remove(); cancel.remove(); }
+      catch (e) { label.textContent = e.message; }
+    };
+    area.replaceChildren(label, sure, cancel);
+  };
+
+  const CARD_TEXT = /^(描述：|\[|\s)/;
+  async function refreshLog() {
+    if (document.hidden) return;
+    try {
+      const r = await api("/api/log?lines=300");
+      const pre = $("log");
+      const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+      const quiet = $("logQuiet").checked;
+      const frag = document.createDocumentFragment();
+      for (const line of r.lines) {
+        if (quiet && CARD_TEXT.test(line)) continue;
+        const div = document.createElement("div");
+        if (/\bWARN\b/.test(line)) div.className = "lw";
+        else if (/\bERROR\b/.test(line)) div.className = "le";
+        div.textContent = line.replace(/^\d{4}-\d{2}-\d{2} /, "");
+        frag.appendChild(div);
+      }
+      pre.replaceChildren(frag);
+      if ($("logFollow").checked && (atBottom || !pre.dataset.loaded)) pre.scrollTop = pre.scrollHeight;
+      pre.dataset.loaded = "1";
+    } catch { /* shown by status refresh */ }
+  }
+
+  async function refresh() {
+    try {
+      render(await api("/api/status"));
+      setConn(true, "connected");
+    } catch (e) {
+      if (e.message !== "unauthorized") setConn(false, "not reachable: " + e.message);
+    }
+  }
+
+  $("tokenSave").onclick = () => {
+    token = $("tokenInput").value.trim();
+    store(false, token);
+    start();
+  };
+
+  let timers = [];
+  function start() {
+    timers.forEach(clearInterval);
+    if (!token) { showLogin(""); return; }
+    $("login").hidden = true; $("app").hidden = false;
+    refresh(); refreshLog();
+    timers = [setInterval(refresh, 2000), setInterval(refreshLog, 3000)];
+  }
+
+  token = readToken();
+  start();
+})();
+</script>
+</body>
+</html>

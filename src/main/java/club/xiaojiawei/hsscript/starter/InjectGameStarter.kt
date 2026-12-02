@@ -4,6 +4,7 @@ import club.xiaojiawei.hsscript.consts.*
 import club.xiaojiawei.hsscript.dll.CSystemDll
 import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.enums.MouseControlModeEnum
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.utils.*
 import club.xiaojiawei.hsscriptbase.config.log
 
@@ -20,6 +21,12 @@ class InjectGameStarter(
     AbstractStarter() {
 
     override fun execStart() {
+        if (OS.isMac) {
+            // 炉石是启用了 hardened runtime 的签名应用，macOS 上不注入；所需功能由 libhs_macos 直接实现
+            log.info { "macOS无需注入${GAME_CN_NAME}" }
+            startNextStarter()
+            return
+        }
         val mouseControlMode = ConfigExUtil.getMouseControlMode()
         val acHook = ConfigUtil.getBoolean(ConfigEnum.PREVENT_AC)
         val mouseHook = mouseControlMode === MouseControlModeEnum.MESSAGE

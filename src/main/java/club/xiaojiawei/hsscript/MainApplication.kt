@@ -14,6 +14,9 @@ import club.xiaojiawei.hsscript.listener.GlobalHotkeyListener
 import club.xiaojiawei.hsscript.listener.StatisticsListener
 import club.xiaojiawei.hsscript.listener.VersionListener
 import club.xiaojiawei.hsscript.listener.WorkTimeListener
+import club.xiaojiawei.hsscript.platform.MacPermissions
+import club.xiaojiawei.hsscript.platform.MacTray
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.status.PauseStatus
 import club.xiaojiawei.hsscript.status.ScriptStatus
 import club.xiaojiawei.hsscript.status.TaskManager
@@ -432,10 +435,15 @@ class MainApplication : Application() {
     }
 
     private fun checkSystem() {
-        CSystemDll.INSTANCE.isRunAsAdministrator().isFalse {
-            val text = "当前进程不是以管理员启动，功能可能受限"
-            log.warn { text }
-            SystemUtil.notice(text)
+        if (OS.isMac) {
+            // macOS 无需管理员权限，但需要用户授予辅助功能（及屏幕录制）权限
+            MacPermissions.checkOnStartup()
+        } else {
+            CSystemDll.INSTANCE.isRunAsAdministrator().isFalse {
+                val text = "当前进程不是以管理员启动，功能可能受限"
+                log.warn { text }
+                SystemUtil.notice(text)
+            }
         }
 
         Screen.getScreens()?.let {
@@ -456,12 +464,12 @@ class MainApplication : Application() {
 
     private fun afterShowing() {
         submitExtra {
-            initTrayMenu
+            if (OS.isMac) MacTray.install() else initTrayMenu
             checkSystem()
             checkArg()
             val softProtectedMode = ConfigExUtil.getSoftProtectedMode()
             log.info { "软件保护模式: ${softProtectedMode.comment}" }
-            when (softProtectedMode) {
+            if (!OS.isMac) when (softProtectedMode) {
                 SoftProtectedModeEnum.NORMAL -> {
                     CSystemDll.INSTANCE.protectDirectory(PROTECT_PATH, false)
                 }

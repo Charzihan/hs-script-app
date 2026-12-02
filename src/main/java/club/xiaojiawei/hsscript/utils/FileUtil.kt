@@ -1,5 +1,8 @@
 package club.xiaojiawei.hsscript.utils
 
+import club.xiaojiawei.hsscript.consts.GAME_PROGRAM_NAME
+import club.xiaojiawei.hsscript.dll.MacNativeLib
+import club.xiaojiawei.hsscript.platform.OS
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.RandomAccessFile
@@ -119,6 +122,13 @@ object FileUtil {
 
         if (!Files.exists(path)) {
             return false
+        }
+
+        if (OS.isMac) {
+            // macOS 没有强制文件锁，游戏写日志时文件不会被"锁定"，改为询问内核该文件是否被游戏打开
+            val lib = MacNativeLib.INSTANCE
+            val gamePid = lib.hs_find_pid(GAME_PROGRAM_NAME)
+            return if (gamePid > 0) lib.hs_is_file_open(filePath, gamePid) else lib.hs_is_file_open(filePath, 0)
         }
 
         return try {

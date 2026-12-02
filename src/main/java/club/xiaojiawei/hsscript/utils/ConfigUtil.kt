@@ -210,6 +210,17 @@ object ConfigUtil {
 
     fun store() {
         CONFIG.store()
+        restrictIfSecret()
+    }
+
+    /** 配置中保存了战网密码时只允许当前用户读写（Windows 不支持 POSIX 权限，依赖用户目录本身的权限） */
+    private fun restrictIfSecret() {
+        if (CONFIG[ConfigEnum.PLATFORM_PASSWORD.group.name]?.get(ConfigEnum.PLATFORM_PASSWORD.name).isNullOrEmpty()) return
+        runCatching {
+            java.nio.file.Files.setPosixFilePermissions(
+                configFile.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")
+            )
+        }
     }
 
 }

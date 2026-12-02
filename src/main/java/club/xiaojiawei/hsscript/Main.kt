@@ -7,11 +7,10 @@ import ch.qos.logback.classic.joran.JoranConfigurator
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.spi.FilterReply
 import club.xiaojiawei.hsscript.consts.ARG_AOT
-import club.xiaojiawei.hsscript.consts.PROGRAM_NAME
+import club.xiaojiawei.hsscript.platform.OS
+import club.xiaojiawei.hsscript.platform.ProgramLock
 import club.xiaojiawei.hsscript.status.ScriptStatus
 import club.xiaojiawei.hsscript.utils.WindowUtil
-import com.sun.jna.platform.win32.Kernel32
-import com.sun.jna.platform.win32.WinError
 import javafx.application.Application
 import org.slf4j.LoggerFactory
 import java.io.File
@@ -22,10 +21,10 @@ import java.io.File
  * @date 2024/10/14 17:42
  */
 fun main(args: Array<String>) {
-    System.setProperty("jna.library.path", "lib")
+    System.setProperty("jna.library.path", nativeLibraryPath())
     ScriptStatus.aotMode = args.any { it.startsWith(ARG_AOT) }
 
-    if (!createProgramLock() && !ScriptStatus.aotMode){
+    if (!ProgramLock.acquire() && !ScriptStatus.aotMode){
         WindowUtil.hideLaunchPage()
         return
     }
@@ -69,13 +68,10 @@ private fun setLogPath() {
     }
 }
 
-private fun createProgramLock(): Boolean {
-    val name = "${PROGRAM_NAME}.lock"
-
-    val h = Kernel32.INSTANCE.CreateMutex(null, true, name)
-
-    return when (Kernel32.INSTANCE.GetLastError()) {
-        WinError.ERROR_ALREADY_EXISTS -> false
-        else -> true
-    }
+/**
+ * JNA 查找本地库的路径。macOS 上额外包含 Homebrew 的库目录（OCR 需要的 tesseract 由 brew 安装）。
+ */
+private fun nativeLibraryPath(): String {
+    if (!OS.isMac) return "lib"
+    return listOf("lib", "/opt/homebrew/lib", "/usr/local/lib").joinToString(File.pathSeparator)
 }

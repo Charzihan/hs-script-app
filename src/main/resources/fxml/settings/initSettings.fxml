@@ -31,7 +31,13 @@
                         </graphic>
                     </Button>
                 </SettingHBox>
-                <SettingHBox name="战网账号密码" tip="用于自动登录战网" tabWindow="INIT_SETTINGS">
+                <SettingHBox name="战网账号" tip="邮箱或手机号，用于自动登录战网（macOS的战网登录页需要先输入账号；已记住账号时可不填）"
+                             tabWindow="INIT_SETTINGS">
+                    <TextField styleClass="text-field-ui, text-field-ui-small" fx:id="account" prefWidth="200"
+                               promptText="邮箱或手机号"/>
+                </SettingHBox>
+                <SettingHBox name="战网密码" tip="用于自动登录战网；开启了安全令等二次验证的账号仍需手动完成验证"
+                             tabWindow="INIT_SETTINGS">
                     <PasswordTextField styleClass="text-field-ui, text-field-ui-small" fx:id="password"
                                        promptText="" hideForever="true"/>
                 </SettingHBox>

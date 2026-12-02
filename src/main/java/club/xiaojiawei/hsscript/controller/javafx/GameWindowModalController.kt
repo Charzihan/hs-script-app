@@ -12,7 +12,10 @@ import club.xiaojiawei.hsscript.utils.GameUtil
 import club.xiaojiawei.hsscript.utils.SystemUtil
 import club.xiaojiawei.hsscript.utils.go
 import club.xiaojiawei.hsscript.utils.runUI
-import com.sun.jna.platform.win32.User32
+import club.xiaojiawei.hsscript.dll.MacNativeLib
+import club.xiaojiawei.hsscript.dll.windowId
+import club.xiaojiawei.hsscript.platform.OS
+import club.xiaojiawei.hsscript.platform.WindowApi
 import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.platform.win32.WinDef.HWND
 import javafx.event.EventHandler
@@ -255,11 +258,12 @@ class GameWindowModalController : Initializable, StageHook {
     )
 
     private fun calcGameRect(gameHWND: HWND): Rect {
+        if (OS.isMac) return calcGameRectMac(gameHWND)
         val clientRECT = WinDef.RECT()
         val windowRECT = WinDef.RECT()
         val titleH = 25.0
-        User32.INSTANCE.GetClientRect(gameHWND, clientRECT)
-        User32.INSTANCE.GetWindowRect(gameHWND, windowRECT)
+        WindowApi.INSTANCE.getClientRect(gameHWND, clientRECT)
+        WindowApi.INSTANCE.getWindowRect(gameHWND, windowRECT)
         val clientW = clientRECT.right - clientRECT.left
         val clientH = clientRECT.bottom - clientRECT.top
         val windowW = windowRECT.right - windowRECT.left
@@ -270,6 +274,22 @@ class GameWindowModalController : Initializable, StageHook {
         return Rect(
             x = ((windowRECT.left + ((windowW - clientW) / 2.0)) / outputScaleX) + ((clientW / outputScaleX - usableW) / 2),
             y = (windowRECT.top + ((windowH - clientH - titleH) / 2.0) + titleH) / outputScaleX,
+            w = usableW,
+            h = usableH,
+        )
+    }
+
+    /**
+     * macOS：内容区（不含标题栏）的屏幕坐标即可直接使用，JavaFX 与 CoreGraphics 都以"点"为单位
+     */
+    private fun calcGameRectMac(gameHWND: HWND): Rect {
+        val content = MacNativeLib.HsRect()
+        MacNativeLib.INSTANCE.hs_window_content_frame(gameHWND.windowId(), content)
+        val usableH = content.height
+        val usableW = usableH * GameRationConst.GAME_WINDOW_CONTENT_WIDTH_HEIGHT_RATIO
+        return Rect(
+            x = content.x + (content.width - usableW) / 2,
+            y = content.y,
             w = usableW,
             h = usableH,
         )

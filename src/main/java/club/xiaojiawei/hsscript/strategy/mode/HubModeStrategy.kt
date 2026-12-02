@@ -8,22 +8,28 @@ import club.xiaojiawei.hsscript.consts.SCREEN_SCALE
 import club.xiaojiawei.hsscript.consts.TESS_DATA_PATH
 import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.enums.SCREEN_WIDTH
+import club.xiaojiawei.hsscript.listener.log.PresenceLogListener
 import club.xiaojiawei.hsscript.starter.InjectGameStarter
 import club.xiaojiawei.hsscript.statistics.RecordDaoEx
 import club.xiaojiawei.hsscript.status.DeckStrategyManager
+import club.xiaojiawei.hsscript.status.Mode
 import club.xiaojiawei.hsscript.status.PauseStatus
 import club.xiaojiawei.hsscript.status.ScriptStatus
 import club.xiaojiawei.hsscript.strategy.AbstractModeStrategy
 import club.xiaojiawei.hsscript.utils.*
+import club.xiaojiawei.hsscriptbase.bean.LRunnable
 import club.xiaojiawei.hsscriptbase.config.EXTRA_THREAD_POOL
 import club.xiaojiawei.hsscriptbase.config.log
-import com.sun.jna.platform.win32.User32
+import club.xiaojiawei.hsscriptbase.enums.ModeEnum
+import club.xiaojiawei.hsscript.platform.OS
+import club.xiaojiawei.hsscript.platform.WindowApi
 import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.platform.win32.WinUser.SWP_NOZORDER
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 主界面
@@ -95,7 +101,63 @@ object HubModeStrategy : AbstractModeStrategy<Any?>() {
 
     val HIDE_TASK_RECT = GameRect(-0.0235, 0.1480, -0.4515, -0.4076)
 
+    /**
+     * 商店的返回按钮（右下角，其他界面返回按钮所在的位置）。
+     *
+     * 商店是盖在主界面上的一层：打开它不会在游戏日志里留下任何记录，脚本仍以为自己在主界面，
+     * 所以只能在主界面进不了对战模式时盲点。实测（4:3 窗口）这块区域在没有打开商店的主界面上点了没有反应。
+     */
+    val SHOP_BACK_RECT = GameRect(0.4220, 0.4450, 0.4083, 0.4290)
+
     override fun wantEnter() {
+    }
+
+    /** 商店开着时最多点这么多次返回按钮 */
+    const val MAX_SHOP_BACK_CLICKS = 5
+
+    private val closingShop = AtomicBoolean()
+
+    /**
+     * 游戏日志显示商店被打开了（[PresenceLogListener]）：点返回按钮，直到日志显示它关上了。
+     * 通常一下就够；之前有点击落在商店里、打开了某个商品的页面时要两下。
+     */
+    fun closeShopWhileShown() {
+        if (!closingShop.compareAndSet(false, true)) return
+        EXTRA_THREAD_POOL.schedule(LRunnable {
+            try {
+                var clicks = 0
+                while (PresenceLogListener.shopShown && !PauseStatus.isPause && clicks < MAX_SHOP_BACK_CLICKS) {
+                    if (clicks == 0) log.info { "商店被打开了，点击返回按钮关闭" }
+                    SHOP_BACK_RECT.lClick(false)
+                    clicks++
+                    SystemUtil.delay(1500)
+                }
+                if (PauseStatus.isPause) return@LRunnable
+                if (PresenceLogListener.shopShown) {
+                    log.warn { "点了${clicks}次返回按钮，商店仍未关闭" }
+                } else if (clicks > 0 && Mode.currMode === ModeEnum.HUB) {
+                    // 主界面的流程从头开始，1 秒后就去点对战模式。不这样做的话，下一次点对战模式可能要等 5 秒，
+                    // 在那之前“广告弹窗”那几下会先到，而它们的位置在主界面上正好是日志按钮（实测绕了一圈日志界面）
+                    log.info { "商店已关闭，回到主界面" }
+                    cancelAllTask()
+                    entering()
+                }
+            } finally {
+                closingShop.set(false)
+            }
+        }, 300, TimeUnit.MILLISECONDS)
+    }
+
+    /**
+     * 不知道商店开没开（游戏没有写在线状态日志）时的盲点：开着的话关掉它。点两下，理由同上——
+     * 实测对战模式按钮位置的那一下之后，第一下返回后商店还开着，第二下才回到主界面。
+     */
+    private fun closeShopBlindly() {
+        SHOP_BACK_RECT.lClick(false)
+        SystemUtil.delayShortMedium()
+        SHOP_BACK_RECT.lClick(false)
+        // 等商店收起来，后面几下才会点在主界面上
+        SystemUtil.delayMedium()
     }
 
     private fun ocrTask(frameReader: FrameReader): GameTaskRes? {
@@ -190,18 +252,10 @@ object HubModeStrategy : AbstractModeStrategy<Any?>() {
         val height = (width.toDouble() / middleRation).toInt()
 
         val gameWindowRECT = WinDef.RECT()
-        User32.INSTANCE.GetWindowRect(ScriptStatus.gameHWND, gameWindowRECT)
+        WindowApi.INSTANCE.getWindowRect(ScriptStatus.gameHWND, gameWindowRECT)
 
         log.info { "调整${GAME_CN_NAME}窗口大小" }
-        User32.INSTANCE.SetWindowPos(
-            ScriptStatus.gameHWND,
-            null,
-            0,
-            0,
-            width.toInt(),
-            height.toInt(),
-            SWP_NOZORDER
-        )
+        WindowApi.INSTANCE.setWindowPos(ScriptStatus.gameHWND, 0, 0, width.toInt(), height.toInt(), SWP_NOZORDER)
         Thread.sleep(2000L)
         GameUtil.updateGameRect()
         val frameReader = FrameReader().apply {
@@ -288,13 +342,13 @@ object HubModeStrategy : AbstractModeStrategy<Any?>() {
         } finally {
             frameReader.close()
 
-            User32.INSTANCE.SetWindowPos(
+            // macOS 的窗口尺寸包含标题栏，需按原外框尺寸还原，否则每次识别后窗口都会变小
+            WindowApi.INSTANCE.setWindowPos(
                 ScriptStatus.gameHWND,
-                null,
                 gameWindowRECT.left,
                 gameWindowRECT.top,
-                oldWidth,
-                oldHeight,
+                if (OS.isMac) gameWindowRECT.right - gameWindowRECT.left else oldWidth,
+                if (OS.isMac) gameWindowRECT.bottom - gameWindowRECT.top else oldHeight,
                 SWP_NOZORDER
             )
 
@@ -314,7 +368,11 @@ object HubModeStrategy : AbstractModeStrategy<Any?>() {
 
         addEnteredTask(EXTRA_THREAD_POOL.scheduleWithFixedDelay({
             if (PauseStatus.isPause) return@scheduleWithFixedDelay
+            // 下面几个位置在商店里是商品：商店开着时已经有 closeShopWhileShown 在关，这一轮不点
+            if (PresenceLogListener.shopShown) return@scheduleWithFixedDelay
             log.info { "点击广告弹窗等" }
+            // 游戏没有写在线状态日志时不知道商店开没开，先盲点它的返回按钮
+            if (!PresenceLogListener.logging) closeShopBlindly()
             CLOSE_AD1_RECT.lClick()
             SystemUtil.delayShortMedium()
             CLOSE_SETTLEMENT_RECT.lClick()

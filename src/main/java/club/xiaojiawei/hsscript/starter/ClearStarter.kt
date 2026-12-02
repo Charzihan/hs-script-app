@@ -14,6 +14,7 @@ import club.xiaojiawei.hsscript.utils.ConfigUtil
 class ClearStarter : AbstractStarter() {
 
     public override fun execStart() {
+        GameStarter.cancelPendingRestart()
         Mode.reset()
         startNextStarter()
     }

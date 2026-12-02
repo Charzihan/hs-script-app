@@ -9,6 +9,9 @@ import club.xiaojiawei.hsscript.utils.SystemUtil
 import club.xiaojiawei.hsscriptbase.util.RandomUtil
 import java.awt.Point
 import java.util.function.Consumer
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * @author 肖嘉威 xjw580@qq.com
@@ -23,9 +26,7 @@ data class GameRect(
 
     fun getClickPos(): Point {
         val (x, y, width, height) = getRelativeRect()
-        val pointX: Int = RandomUtil.getRandom(x.toInt(), (x + width).toInt())
-        val pointY: Int = RandomUtil.getRandom(y.toInt(), (y + height).toInt())
-        return Point(pointX, pointY)
+        return Point(randomWithin(x, width), randomWithin(y, height))
     }
 
     fun getRelativeRect(): Rect {
@@ -178,6 +179,20 @@ data class GameRect(
 
     companion object {
         val INVALID: GameRect = GameRect(0.0, 0.0, 0.0, 0.0)
+
+        /**
+         * 区间 `[start, start + length)` 内的随机像素。
+         *
+         * 终点不属于矩形：手牌的矩形一直延伸到窗口底边（bottom = 0.5），取到终点就是窗口下方的第一行像素，
+         * 点击落在游戏窗口之外（macOS 上这次点击会因为“被其他窗口遮挡”而放弃，约每 50 次出牌一次）。
+         */
+        internal fun randomWithin(start: Double, length: Double): Int {
+            val from = min(start, start + length)
+            val to = max(start, start + length)
+            val first = from.toInt()
+            val last = max(first, ceil(to).toInt() - 1)
+            return RandomUtil.getRandom(first, last)
+        }
     }
 }
 

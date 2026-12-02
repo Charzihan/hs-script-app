@@ -1,5 +1,6 @@
 package club.xiaojiawei.hsscript.controller.javafx.settings
 
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.controls.Modal
 import club.xiaojiawei.controls.ico.FailIco
 import club.xiaojiawei.controls.ico.HelpIco
@@ -105,7 +106,10 @@ class AdvancedSettingsController : AdvancedSettingsView(), StageHook, Initializa
                 }
             }
         }
-        mouseControlModeComboBox.items.addAll(MouseControlModeEnum.entries.toTypedArray())
+        mouseControlModeComboBox.items.addAll(
+            // macOS 没有鼠标驱动模式
+            MouseControlModeEnum.entries.filter { !OS.isMac || it !== MouseControlModeEnum.DRIVE }
+        )
         mouseControlModeComboBox.value = ConfigExUtil.getMouseControlMode()
         val isDrive = mouseControlModeComboBox.value === MouseControlModeEnum.DRIVE
         refreshDriver.isVisible = isDrive

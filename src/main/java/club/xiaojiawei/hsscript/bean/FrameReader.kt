@@ -1,12 +1,18 @@
 package club.xiaojiawei.hsscript.bean
 
+import club.xiaojiawei.hsscript.consts.GAME_CN_NAME
 import club.xiaojiawei.hsscript.dll.CaptureReader
+import club.xiaojiawei.hsscript.dll.MacNativeLib
+import club.xiaojiawei.hsscript.dll.windowId
+import club.xiaojiawei.hsscript.platform.OS
+import club.xiaojiawei.hsscript.status.ScriptStatus
 import club.xiaojiawei.hsscript.utils.toBufferedImage
 import club.xiaojiawei.hsscriptbase.config.log
 import java.awt.image.BufferedImage
 import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import com.sun.jna.ptr.IntByReference
 import kotlin.math.log
 
 /**
@@ -18,7 +24,49 @@ class FrameReader : Closeable {
     private var frameBuffer: ByteBuffer? = null
     private var isInitialized = false
 
+    /** macOS：没有注入的写入端，每次读取时直接截取游戏窗口 */
+    private var macFrameCounter = 0
+
+    private fun ensureBuffer(size: Int): ByteBuffer {
+        val current = frameBuffer
+        if (current != null && current.capacity() >= size) return current
+        return ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder()).also { frameBuffer = it }
+    }
+
+    private fun captureMac(): FrameData? {
+        val window = ScriptStatus.gameHWND.windowId()
+        if (window == 0L) return null
+        val lib = MacNativeLib.INSTANCE
+        val width = IntByReference()
+        val height = IntByReference()
+        var buffer = frameBuffer
+        var written = lib.hs_capture_window(window, buffer?.clear(), buffer?.capacity()?.toLong() ?: 0L, width, height)
+        if (written < 0) {
+            // 缓冲区不足，返回值为所需字节数的相反数
+            buffer = ensureBuffer((-written).toInt())
+            written = lib.hs_capture_window(window, buffer.clear(), buffer.capacity().toLong(), width, height)
+        }
+        if (written <= 0 || buffer == null) {
+            log.debug { "截取${GAME_CN_NAME}画面失败：${MacNativeLib.lastError()}" }
+            return null
+        }
+        return FrameData(
+            buffer = buffer,
+            width = width.value,
+            height = height.value,
+            frameCounter = ++macFrameCounter,
+            format = 0,
+        )
+    }
+
     fun initialize(): Boolean {
+        if (OS.isMac) {
+            if (!MacNativeLib.INSTANCE.hs_screen_capture_trusted(false)) {
+                log.warn { "未获得【屏幕录制】权限，无法截取${GAME_CN_NAME}画面" }
+            }
+            isInitialized = true
+            return true
+        }
         nativeHandle = CaptureReader.nativeInit()
         if (nativeHandle != 0L) {
             isInitialized = true
@@ -29,6 +77,7 @@ class FrameReader : Closeable {
 
     fun tryReadFrame(): FrameData? {
         if (!isInitialized) return null
+        if (OS.isMac) return captureMac()
 
         val frameInfo = CaptureReader.nativeGetFrameInfo(nativeHandle) ?: return null
         val width = frameInfo[0]
@@ -63,6 +112,7 @@ class FrameReader : Closeable {
 
     fun waitForFrame(timeoutMs: Int = 1000): FrameData? {
         if (!isInitialized) return null
+        if (OS.isMac) return captureMac()
 
         val frameInfo = CaptureReader.nativeGetFrameInfo(nativeHandle) ?: return null
         val width = frameInfo[0]
@@ -96,6 +146,7 @@ class FrameReader : Closeable {
 
     fun waitForNewFrame(timeoutMs: Int = 1000): FrameData? {
         if (!isInitialized) return null
+        if (OS.isMac) return captureMac()
 
         try {
             val frameInfo = CaptureReader.nativeGetFrameInfo(nativeHandle) ?: return null
@@ -138,6 +189,7 @@ class FrameReader : Closeable {
      */
     fun getStats(): ReaderStats? {
         if (!isInitialized) return null
+        if (OS.isMac) return ReaderStats(macFrameCounter, 0, 1, MacNativeLib.ABI_VERSION)
 
         val stats = CaptureReader.nativeGetStats(nativeHandle) ?: return null
         return ReaderStats(
@@ -153,6 +205,7 @@ class FrameReader : Closeable {
      */
     fun isWriterActive(): Boolean {
         if (!isInitialized) return false
+        if (OS.isMac) return MacNativeLib.INSTANCE.hs_window_exists(ScriptStatus.gameHWND.windowId())
         val frameInfo = CaptureReader.nativeGetFrameInfo(nativeHandle) ?: return false
         return frameInfo[5] > 0 // dataReady flag
     }
@@ -163,7 +216,7 @@ class FrameReader : Closeable {
 
     fun destroy() {
         if (isInitialized) {
-            CaptureReader.nativeDestroy(nativeHandle)
+            if (!OS.isMac) CaptureReader.nativeDestroy(nativeHandle)
             isInitialized = false
             nativeHandle = 0
             frameBuffer = null

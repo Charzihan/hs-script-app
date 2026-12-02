@@ -1,5 +1,6 @@
 package club.xiaojiawei.hsscript.enums
 
+import club.xiaojiawei.hsscript.platform.OS
 import ch.qos.logback.classic.Level
 import club.xiaojiawei.hsscript.bean.*
 import club.xiaojiawei.hsscript.bean.single.repository.CustomRepository
@@ -46,6 +47,8 @@ val DEV_CONFIG_GROUP = ConfigGroup("dev")
 val WEIGHT_CONFIG_GROUP = ConfigGroup("weight")
 
 val LAYOUT_CONFIG_GROUP = ConfigGroup("layout")
+
+val REMOTE_CONFIG_GROUP = ConfigGroup("remote")
 /*配置组-结束*/
 
 private const val WORK_TIME_RULE_PRESETS_ONE = "presets-one"
@@ -245,7 +248,10 @@ enum class ConfigEnum(
     /**
      * 鼠标控制模式
      */
-    MOUSE_CONTROL_MODE(group = MOUSE_CONFIG_GROUP, defaultValueInitializer = { MouseControlModeEnum.MESSAGE.name }),
+    MOUSE_CONTROL_MODE(
+        group = MOUSE_CONFIG_GROUP,
+        defaultValueInitializer = { (if (OS.isMac) MouseControlModeEnum.EVENT else MouseControlModeEnum.MESSAGE).name },
+    ),
 
     /**
      * 置顶游戏窗口
@@ -465,6 +471,11 @@ enum class ConfigEnum(
      * 默认运行模式
      */
     DEFAULT_RUN_MODE(group = OTHER_CONFIG_GROUP, defaultValueInitializer = { RunModeEnum.STANDARD.name }),
+
+    /**
+     * 战网账号（邮箱或手机号），macOS 上战网登录页需要先输入账号
+     */
+    PLATFORM_ACCOUNT(group = INIT_CONFIG_GROUP, defaultValueInitializer = { "" }),
 
     /**
      * 战网密码
@@ -708,6 +719,20 @@ enum class ConfigEnum(
         defaultValueInitializer = { FALSE_STR },
         service = null,
     ),
+
+    /**
+     * 启用远程控制（仅监听本机回环地址，需令牌，见 doc/remote-control.md）
+     */
+    REMOTE_CONTROL_ENABLE(
+        group = REMOTE_CONFIG_GROUP,
+        defaultValueInitializer = { FALSE_STR },
+        service = RemoteControlService
+    ),
+
+    /**
+     * 远程控制端口
+     */
+    REMOTE_CONTROL_PORT(group = REMOTE_CONFIG_GROUP, defaultValueInitializer = { "18765" }),
 
     /**
      * 当前版本

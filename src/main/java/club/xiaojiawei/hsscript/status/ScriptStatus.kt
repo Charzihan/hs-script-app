@@ -9,7 +9,7 @@ import club.xiaojiawei.hsscript.utils.ConfigUtil
 import club.xiaojiawei.hsscript.utils.GameUtil
 import club.xiaojiawei.hsscript.utils.go
 import club.xiaojiawei.hsscriptbase.config.log
-import com.sun.jna.platform.win32.User32
+import club.xiaojiawei.hsscript.platform.WindowApi
 import com.sun.jna.platform.win32.WinDef
 import com.sun.jna.platform.win32.WinDef.HWND
 import javafx.beans.property.ObjectProperty
@@ -62,7 +62,7 @@ object ScriptStatus {
         set(value) = gameHWNDInner.set(value)
         get() {
             var hWND = gameHWNDInner.get()
-            if (!User32.INSTANCE.IsWindow(hWND) && !PauseStatus.isPause) {
+            if (!WindowApi.INSTANCE.isWindow(hWND) && !PauseStatus.isPause) {
                 if (hWND != null) {
                     log.info { "${GAME_CN_NAME}窗口句柄已经失效，尝试更新句柄" }
                 }
@@ -87,7 +87,7 @@ object ScriptStatus {
         set(value) = platformHWNDInner.set(value)
         get() {
             var hWND = platformHWNDInner.get()
-            if (!User32.INSTANCE.IsWindow(hWND) && !PauseStatus.isPause) {
+            if (!WindowApi.INSTANCE.isWindow(hWND) && !PauseStatus.isPause) {
                 if (hWND != null) {
                     log.info { "${PLATFORM_CN_NAME}窗口句柄已经失效，尝试更新句柄" }
                 }

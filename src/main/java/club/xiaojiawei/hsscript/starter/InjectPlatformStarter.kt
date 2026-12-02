@@ -10,7 +10,8 @@ import club.xiaojiawei.hsscript.utils.InjectUtil
 import club.xiaojiawei.hsscript.utils.SystemUtil
 import club.xiaojiawei.hsscript.utils.getBoolean
 import club.xiaojiawei.hsscriptbase.config.log
-import com.sun.jna.platform.win32.User32
+import club.xiaojiawei.hsscript.platform.OS
+import club.xiaojiawei.hsscript.platform.WindowApi
 
 /**
  * @author 肖嘉威
@@ -18,8 +19,9 @@ import com.sun.jna.platform.win32.User32
  */
 class InjectPlatformStarter : AbstractStarter() {
     override fun execStart() {
+        if (OS.isMac) return
         if (ConfigEnum.ALLOW_PLATFORM_INJECT.getBoolean()) {
-            if (User32.INSTANCE.IsWindow(ScriptStatus.platformHWND)) {
+            if (WindowApi.INSTANCE.isWindow(ScriptStatus.platformHWND)) {
                 val injectFile = SystemUtil.getExeFilePath(INJECT_UTIL_FILE) ?: return
                 val dllFile = SystemUtil.getDllFilePath(LIB_BN_FILE) ?: return
                 InjectUtil.execInject(injectFile, dllFile, PLATFORM_PROGRAM_NAME)

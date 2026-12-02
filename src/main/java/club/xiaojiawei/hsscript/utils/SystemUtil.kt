@@ -8,8 +8,10 @@ import club.xiaojiawei.hsscript.dll.CSystemDll.Companion.MB_ICONINFORMATION
 import club.xiaojiawei.hsscript.dll.CSystemDll.Companion.MB_OK
 import club.xiaojiawei.hsscript.dll.CSystemDll.Companion.MB_TOPMOST
 import club.xiaojiawei.hsscript.dll.GSystemDll
-import club.xiaojiawei.hsscript.dll.User32ExDll
+import club.xiaojiawei.hsscript.dll.MacNativeLib
 import club.xiaojiawei.hsscript.dll.User32ExDll.Companion.SC_MONITORPOWER
+import club.xiaojiawei.hsscript.platform.OS
+import club.xiaojiawei.hsscript.platform.WindowApi
 import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.enums.RegCommonNameEnum
 import club.xiaojiawei.hsscript.enums.WindowEnum
@@ -118,24 +120,12 @@ object SystemUtil {
     fun findHWND(
         className: String? = null,
         windowTitle: String?,
-    ): WinDef.HWND? =
-        User32ExDll.INSTANCE.FindWindowW(
-            if (className == null) null else WString(className),
-            if (windowTitle == null) null else WString(windowTitle),
-        )
+    ): WinDef.HWND? = WindowApi.INSTANCE.findWindow(className, windowTitle)
 
     fun changeWindowSize(hwnd: WinDef.HWND?, width: Int, height: Int) {
         hwnd ?: return
 
-        User32.INSTANCE.SetWindowPos(
-            hwnd,
-            null,
-            0,
-            0,
-            width,
-            height,
-            SWP_NOMOVE or SWP_NOZORDER
-        )
+        WindowApi.INSTANCE.setWindowPos(hwnd, 0, 0, width, height, SWP_NOMOVE or SWP_NOZORDER)
     }
 
     /**
@@ -145,8 +135,8 @@ object SystemUtil {
         hwnd: WinDef.HWND?,
         programRECT: WinDef.RECT?,
     ) {
-        if (showWindow(hwnd) && !User32.INSTANCE.GetClientRect(hwnd, programRECT)) {
-            log.error { "获取窗口尺寸异常，错误代码：" + Kernel32.INSTANCE.GetLastError() }
+        if (showWindow(hwnd) && (programRECT == null || !WindowApi.INSTANCE.getClientRect(hwnd, programRECT))) {
+            log.error { "获取窗口尺寸异常，" + WindowApi.INSTANCE.lastError() }
         }
     }
 
@@ -179,10 +169,10 @@ object SystemUtil {
      * @param hwnd
      */
     fun showWindow(hwnd: WinDef.HWND?): Boolean {
-        if (hwnd == null || !User32.INSTANCE.IsWindow(hwnd)) return false
-        if (User32ExDll.INSTANCE.IsIconic(hwnd)) {
-            if (!User32.INSTANCE.ShowWindow(hwnd, SW_RESTORE)) {
-                log.error { "显示窗口异常，错误代码：" + Kernel32.INSTANCE.GetLastError() }
+        if (hwnd == null || !WindowApi.INSTANCE.isWindow(hwnd)) return false
+        if (WindowApi.INSTANCE.isMinimized(hwnd)) {
+            if (!WindowApi.INSTANCE.restore(hwnd)) {
+                log.error { "显示窗口异常，" + WindowApi.INSTANCE.lastError() }
                 return false
             }
             delay(200)
@@ -321,7 +311,7 @@ object SystemUtil {
         regCommonNameEnum: RegCommonNameEnum?,
         userProgramName: String,
     ): String? {
-        if (regCommonNameEnum == null) {
+        if (regCommonNameEnum == null || !OS.isWindows) {
             return null
         }
         //        64位程序和32位程序
@@ -363,7 +353,25 @@ object SystemUtil {
         runCatching {
             ServiceInitializer().stop()
         }
+        haltIfExitHangs()
         exitProcess(0)
+    }
+
+    /** 正常退出最多等这么久，之后强制结束进程 */
+    private const val EXIT_GRACE_MS = 8_000L
+
+    /**
+     * 退出偶尔会卡死，进程一直留着（macOS 上见过：JavaFX 的退出钩子拿着工具包的锁等主线程停掉定时器，
+     * 主线程正在关窗口、等的是同一把锁）。本软件自己的退出钩子几十毫秒就跑完，所以超时后直接结束进程。
+     */
+    private fun haltIfExitHangs() {
+        Thread({
+            runCatching { Thread.sleep(EXIT_GRACE_MS) }
+            Runtime.getRuntime().halt(0)
+        }, "Exit Watchdog").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     fun message(
@@ -375,7 +383,7 @@ object SystemUtil {
             CSystemDll.INSTANCE.messageBox(
                 hwnd ?: let {
                     WindowUtil.getStage(WindowEnum.MAIN)?.let {
-                        User32.INSTANCE.FindWindow(null, it.title)
+                        WindowApi.INSTANCE.findWindow(null, it.title)
                     }
                 },
                 text,
@@ -462,6 +470,10 @@ object SystemUtil {
 
     @Suppress("DEPRECATION")
     fun openFileAndSelect(path: String) {
+        if (OS.isMac) {
+            CMDUtil.directExec("/usr/bin/open", "-R", path)
+            return
+        }
         val command = String.format("explorer /select,\"%s\"", path)
         Runtime.getRuntime().exec(command)
     }
@@ -475,6 +487,10 @@ object SystemUtil {
      */
     @Suppress("DEPRECATION")
     fun openFile(path: String) {
+        if (OS.isMac) {
+            CMDUtil.directExec("/usr/bin/open", path)
+            return
+        }
         Runtime.getRuntime().exec(String.format("explorer \"%s\"", path))
     }
 
@@ -489,6 +505,10 @@ object SystemUtil {
      * 关闭显示器
      */
     fun offScreen() {
+        if (OS.isMac) {
+            MacNativeLib.INSTANCE.hs_sleep_display()
+            return
+        }
         User32.INSTANCE.GetForegroundWindow()?.let {
             User32.INSTANCE.SendMessage(it, WM_SYSCOMMAND, WinDef.WPARAM(SC_MONITORPOWER), WinDef.LPARAM(2))
         }
@@ -503,6 +523,8 @@ object SystemUtil {
         hwnd: WinDef.HWND?,
         opacity: Int,
     ) {
+        // macOS 不能修改其他程序窗口的透明度
+        if (OS.isMac) return
         if (User32.INSTANCE.IsWindow(hwnd)) {
             val windowLong = User32.INSTANCE.GetWindowLong(hwnd, GWL_EXSTYLE)
             if ((windowLong and WS_EX_LAYERED) == 0) {
@@ -522,6 +544,13 @@ object SystemUtil {
      * 系统关机
      */
     fun shutdownSystem(): Boolean {
+        if (OS.isMac) {
+            // 通过"系统事件"关机（首次使用时系统会询问是否允许控制"系统事件"）
+            return runCatching {
+                CMDUtil.directExec("/usr/bin/osascript", "-e", "tell application \"System Events\" to shut down")
+                    .waitFor() == 0
+            }.getOrDefault(false)
+        }
         val shutdown = shutdown@{
             // 获取当前进程的访问令牌
             val tokenHandle = WinNT.HANDLEByReference()
@@ -587,7 +616,20 @@ object SystemUtil {
     /**
      * 锁屏
      */
-    fun lockScreen(): Boolean = User32.INSTANCE.LockWorkStation().booleanValue()
+    fun lockScreen(): Boolean {
+        if (OS.isMac) {
+            // ⌃⌘Q：系统的"锁定屏幕"快捷键；失败则关闭显示器（若设置了唤醒需密码同样会锁屏）
+            return MacNativeLib.INSTANCE.hs_key_tap(0, MAC_KEY_Q, MAC_FLAGS_CONTROL_COMMAND) ||
+                    MacNativeLib.INSTANCE.hs_sleep_display()
+        }
+        return User32.INSTANCE.LockWorkStation().booleanValue()
+    }
+
+    /** kVK_ANSI_Q */
+    private const val MAC_KEY_Q = 0x0C
+
+    /** kCGEventFlagMaskControl | kCGEventFlagMaskCommand */
+    private const val MAC_FLAGS_CONTROL_COMMAND = 0x00040000L or 0x00100000L
 
     fun getCurrentJarFile(): File = File(
         SystemUtil.javaClass.protectionDomain

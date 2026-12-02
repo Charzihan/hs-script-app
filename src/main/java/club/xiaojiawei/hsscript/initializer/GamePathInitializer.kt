@@ -7,6 +7,8 @@ import club.xiaojiawei.hsscript.consts.PLATFORM_CN_NAME
 import club.xiaojiawei.hsscript.consts.PLATFORM_US_NAME
 import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.enums.RegCommonNameEnum
+import club.xiaojiawei.hsscript.platform.MacAppLocator
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.status.ScriptStatus
 import club.xiaojiawei.hsscript.utils.ConfigExUtil
 import club.xiaojiawei.hsscript.utils.ConfigUtil
@@ -19,6 +21,9 @@ import club.xiaojiawei.hsscript.utils.SystemUtil
  */
 class GamePathInitializer : AbstractInitializer() {
 
+    /** 安装路径的来源：Windows 为注册表，macOS 为 LaunchServices 及应用程序目录 */
+    private val PATH_SOURCE = if (OS.isMac) "系统" else "注册表"
+
     public override fun exec() {
         var isValidGameInstallPath = ScriptStatus.isValidGameInstallPath
         var isValidPlatformProgramPath = ScriptStatus.isValidPlatformProgramPath
@@ -27,20 +32,24 @@ class GamePathInitializer : AbstractInitializer() {
         if (ConfigUtil.getString(ConfigEnum.PLATFORM_PATH).isBlank()) {
             log.info {
                 String.format(
-                    "未配置%s程序路径，尝试从注册表读取",
+                    "未配置%s程序路径，尝试从${PATH_SOURCE}读取",
                     PLATFORM_CN_NAME
                 )
             }
-            platformInstallLocation = SystemUtil.registryGetStringValueForUserProgram(
-                RegCommonNameEnum.INSTALL_LOCATION,
-                PLATFORM_US_NAME
-            )
+            platformInstallLocation = if (OS.isMac) {
+                MacAppLocator.findPlatformApp()?.absolutePath
+            } else {
+                SystemUtil.registryGetStringValueForUserProgram(
+                    RegCommonNameEnum.INSTALL_LOCATION,
+                    PLATFORM_US_NAME
+                )
+            }
             if (!platformInstallLocation.isNullOrBlank()) {
-                log.info { String.format("从注册表读取到%s程序路径", PLATFORM_CN_NAME) }
+                log.info { String.format("从${PATH_SOURCE}读取到%s程序路径", PLATFORM_CN_NAME) }
                 if (!ConfigExUtil.storePlatformPath(platformInstallLocation)) {
                     log.warn {
                         String.format(
-                            "从注册表读取的%s程序路径无效",
+                            "从${PATH_SOURCE}读取的%s程序路径无效",
                             PLATFORM_CN_NAME
                         )
                     }
@@ -60,18 +69,22 @@ class GamePathInitializer : AbstractInitializer() {
         val gameInstallLocation: String?
         if (ConfigUtil.getString(ConfigEnum.GAME_PATH).isBlank()) {
             log.info {
-                String.format("未配置%s安装路径，尝试从注册表读取", GAME_CN_NAME)
+                String.format("未配置%s安装路径，尝试从${PATH_SOURCE}读取", GAME_CN_NAME)
             }
-            gameInstallLocation = SystemUtil.registryGetStringValueForUserProgram(
-                RegCommonNameEnum.INSTALL_LOCATION,
-                GAME_US_NAME
-            )
+            gameInstallLocation = if (OS.isMac) {
+                MacAppLocator.findGameInstallDir()?.absolutePath
+            } else {
+                SystemUtil.registryGetStringValueForUserProgram(
+                    RegCommonNameEnum.INSTALL_LOCATION,
+                    GAME_US_NAME
+                )
+            }
             if (!gameInstallLocation.isNullOrBlank()) {
-                log.info { String.format("从注册表读取到%s安装路径", GAME_CN_NAME) }
+                log.info { String.format("从${PATH_SOURCE}读取到%s安装路径", GAME_CN_NAME) }
                 if (!ConfigExUtil.storeGamePath(gameInstallLocation)) {
                     log.warn {
                         String.format(
-                            "从注册表读取的%s安装路径无效",
+                            "从${PATH_SOURCE}读取的%s安装路径无效",
                             GAME_CN_NAME
                         )
                     }

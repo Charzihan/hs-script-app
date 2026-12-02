@@ -1,8 +1,11 @@
 package club.xiaojiawei.hsscript.consts
 
+import club.xiaojiawei.hsscript.platform.MacAppLocator
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.utils.SystemUtil
 import club.xiaojiawei.hsscriptbase.const.BuildInfo
 import com.sun.jna.WString
+import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.exists
 
@@ -72,6 +75,29 @@ val LIB_CAPTURE_READER_FILE = ResourceFile("capture_reader.dll")
 
 val LIB_LOG_READER_FILE = ResourceFile("log_reader.dll")
 
+/**
+ * macOS 原生库（由 hs-script-macos 构建）
+ */
+val LIB_MACOS_FILE = ResourceFile("libhs_macos.dylib")
+
+/**
+ * 游戏日志配置文件 log.config
+ */
+val GAME_LOG_CONFIG_FILE: File by lazy {
+    if (OS.isMac) {
+        Path.of(System.getProperty("user.home"), "Library", "Preferences", "Blizzard", "Hearthstone", "log.config")
+            .toFile()
+    } else {
+        Path.of(System.getenv("LOCALAPPDATA"), "Blizzard", "Hearthstone", "log.config").toFile()
+    }
+}
+
+/**
+ * 游戏安装目录中用于校验路径的文件（Windows: Hearthstone.exe，macOS: Hearthstone.app）
+ */
+val GAME_INSTALL_MARKER_NAME: String
+    get() = if (OS.isMac) MacAppLocator.GAME_APP_NAME else GAME_PROGRAM_NAME
+
 val UNLOCK_FILE = ResourceFile(UNLOCK_BATCH_NAME)
 
 const val GAME_WAR_LOG_NAME = "Power.log"
@@ -79,6 +105,9 @@ const val GAME_WAR_LOG_NAME = "Power.log"
 const val GAME_MODE_LOG_NAME = "LoadingScreen.log"
 
 const val GAME_DECKS_LOG_NAME = "Decks.log"
+
+/** 在线状态日志：商店的开关只有这里有记录（见 PresenceLogListener） */
+const val GAME_PRESENCE_LOG_NAME = "Presence.log"
 
 const val COMMON_CSS_PATH = "/fxml/css/common.css"
 

@@ -2,6 +2,8 @@ package club.xiaojiawei.hsscript.initializer
 
 import club.xiaojiawei.hsscriptbase.config.log
 import club.xiaojiawei.hsscript.consts.GAME_CN_NAME
+import club.xiaojiawei.hsscript.consts.GAME_LOG_CONFIG_FILE
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.utils.ConfigUtil
 import club.xiaojiawei.hsscript.utils.FileUtil
@@ -45,7 +47,7 @@ class GameLogInitializer : AbstractInitializer() {
     }
 
     public override fun exec() {
-        val gameLogConfigFile = Path.of(System.getenv("LOCALAPPDATA"), "Blizzard", "Hearthstone", "log.config").toFile()
+        val gameLogConfigFile = GAME_LOG_CONFIG_FILE
         if (gameLogConfigFile.isDirectory || !gameLogConfigFile.exists()) {
             FileUtil.deleteFile(gameLogConfigFile)
             gameLogConfigFile.parentFile.mkdirs()
@@ -58,6 +60,8 @@ class GameLogInitializer : AbstractInitializer() {
         checkLogConfig(gameLogIni, "LoadingScreen").isTrue { modify = true }
         checkLogConfig(gameLogIni, "Decks").isTrue { modify = true }
         checkLogConfig(gameLogIni, "Power").isTrue { modify = true }
+        // 商店的开关只记录在这个日志里（见 PresenceLogListener），目前只有 macOS 会读它
+        if (OS.isMac) checkLogConfig(gameLogIni, "Presence").isTrue { modify = true }
 
         modify.isTrue {
             gameLogIni.store()
@@ -86,7 +90,12 @@ class GameLogInitializer : AbstractInitializer() {
 
         val logLimitSize = clientIni.get("Log", "FileSizeLimit.Int")
         val shouldLogLimitSize = ConfigUtil.getInt(ConfigEnum.GAME_LOG_LIMIT).let {
-            if (it < 0) 10240 else it
+            when {
+                it >= 0 -> it
+                // macOS 无法注入游戏读取内存日志，-1 时仍从磁盘读取，使用默认大小限制
+                OS.isMac -> ConfigEnum.GAME_LOG_LIMIT.defaultValue.toInt()
+                else -> 10240
+            }
         }
         if (logLimitSize == null || logLimitSize.toIntOrNull() == null
             || logLimitSize.toInt() != shouldLogLimitSize

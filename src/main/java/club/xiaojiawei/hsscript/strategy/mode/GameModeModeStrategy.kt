@@ -55,15 +55,7 @@ object GameModeModeStrategy : AbstractModeStrategy<Any?>() {
             }
             enterAdventureMode()
         } else {
-            addEnteredTask(EXTRA_THREAD_POOL.scheduleWithFixedDelay(LRunnable {
-                if (PauseStatus.isPause) {
-                    cancelAllEnteredTasks()
-                } else if (Mode.currMode === ModeEnum.GAME_MODE) {
-                    BACK_RECT.lClick()
-                } else {
-                    cancelAllEnteredTasks()
-                }
-            }, 0, 1000, TimeUnit.MILLISECONDS))
+            addEnteredTask(ScreenExit.leave(ModeEnum.GAME_MODE, BACK_RECT))
         }
     }
 

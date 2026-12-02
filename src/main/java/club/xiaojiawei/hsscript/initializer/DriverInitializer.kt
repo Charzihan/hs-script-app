@@ -7,6 +7,7 @@ import club.xiaojiawei.hsscript.dll.CSystemDll
 import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.enums.MouseControlModeEnum
 import club.xiaojiawei.hsscript.enums.WindowEnum
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.utils.*
 import club.xiaojiawei.hsscriptbase.util.isFalse
 import club.xiaojiawei.hsscriptbase.util.isTrue
@@ -26,6 +27,12 @@ class DriverInitializer : AbstractInitializer() {
 
     override fun exec() {
         val mouseControlMode = ConfigExUtil.getMouseControlMode()
+        if (OS.isMac) {
+            if (mouseControlMode === MouseControlModeEnum.DRIVE) {
+                log.info { "macOS没有鼠标驱动，${MouseControlModeEnum.DRIVE}模式等同于${MouseControlModeEnum.EVENT}模式" }
+            }
+            return
+        }
         if (mouseControlMode === MouseControlModeEnum.DRIVE) {
             ConfigExUtil.storePreventAntiCheat(ConfigUtil.getBoolean(ConfigEnum.PREVENT_AC))
             install(true)
@@ -33,6 +40,7 @@ class DriverInitializer : AbstractInitializer() {
     }
 
     fun install(silent: Boolean = false) {
+        if (OS.isMac) return
         driveFile.exists().isFalse {
             if (CSystemDll.INSTANCE.isRunAsAdministrator()) {
                 SystemUtil.getExeFilePath(INSTALL_DRIVE_FILE)?.let {
@@ -92,6 +100,7 @@ class DriverInitializer : AbstractInitializer() {
     }
 
     fun uninstall(silent: Boolean = false) {
+        if (OS.isMac) return
         CSystemDll.safeReleaseDriver()
         driveFile.exists().isTrue {
             if (CSystemDll.INSTANCE.isRunAsAdministrator()) {

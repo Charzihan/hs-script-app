@@ -1,5 +1,6 @@
 package club.xiaojiawei.hsscript.enums
 
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.consts.GAME_CN_NAME
 import club.xiaojiawei.hsscript.consts.PLATFORM_CN_NAME
 import club.xiaojiawei.hsscript.dll.CSystemDll
@@ -48,7 +49,9 @@ enum class OperateEnum(val value: String, val exec: () -> Boolean, val order: In
             }
             val time = nextWakeUpTime - 60
             if (!CSystemDll.setWakeUpTimer(time.toInt())) {
-                text = "设置定时唤醒失败，定时时间:[${time}]秒"
+                text = "设置定时唤醒失败，定时时间:[${time}]秒" + if (OS.isMac) {
+                    "。macOS只允许root设置定时唤醒，可改用 sudo pmset repeat 设置固定唤醒时间"
+                } else ""
                 log.error { text }
                 SystemUtil.messageError(text)
                 res = false

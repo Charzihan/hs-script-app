@@ -1,5 +1,6 @@
 package club.xiaojiawei.hsscript.bean
 
+import club.xiaojiawei.hsscript.platform.OS
 import com.melloware.jintellitype.JIntellitypeConstants
 
 /**
@@ -20,6 +21,15 @@ class HotKey {
 
     override fun toString(): String {
         if (keyCode == 0) return ""
+        if (OS.isMac) {
+            // macOS 习惯的修饰键顺序与符号：⌃⌥⇧⌘（Windows 键对应 ⌘）
+            val modifierStr =
+                (if (modifier and JIntellitypeConstants.MOD_CONTROL == JIntellitypeConstants.MOD_CONTROL) "⌃" else "") +
+                        (if (modifier and JIntellitypeConstants.MOD_ALT == JIntellitypeConstants.MOD_ALT) "⌥" else "") +
+                        (if (modifier and JIntellitypeConstants.MOD_SHIFT == JIntellitypeConstants.MOD_SHIFT) "⇧" else "") +
+                        (if (modifier and JIntellitypeConstants.MOD_WIN == JIntellitypeConstants.MOD_WIN) "⌘" else "")
+            return modifierStr + keyCode.toChar()
+        }
         val modifierStr =
             (if (modifier and JIntellitypeConstants.MOD_ALT == JIntellitypeConstants.MOD_ALT) "Alt+" else "") +
                     (if (modifier and JIntellitypeConstants.MOD_CONTROL == JIntellitypeConstants.MOD_CONTROL) "Ctrl+" else "") +

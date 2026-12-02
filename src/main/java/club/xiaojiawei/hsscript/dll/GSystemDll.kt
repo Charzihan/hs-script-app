@@ -1,5 +1,6 @@
 package club.xiaojiawei.hsscript.dll
 
+import club.xiaojiawei.hsscript.platform.OS
 import com.sun.jna.Library
 import com.sun.jna.Native
 
@@ -27,7 +28,7 @@ interface GSystemDll : Library {
 
     companion object {
         val INSTANCE: GSystemDll by lazy {
-            Native.load("dll/gsystem", GSystemDll::class.java)
+            if (OS.isMac) MacGSystemDll else Native.load("dll/gsystem", GSystemDll::class.java)
         }
     }
 }

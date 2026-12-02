@@ -5,6 +5,7 @@ import club.xiaojiawei.hsscript.core.Core
 import club.xiaojiawei.hsscript.listener.WorkTimeListener
 import club.xiaojiawei.hsscript.status.Mode
 import club.xiaojiawei.hsscript.status.PauseStatus
+import club.xiaojiawei.hsscript.strategy.mode.ScreenExit
 import club.xiaojiawei.hsscript.utils.GameUtil
 import club.xiaojiawei.hsscriptbase.config.log
 import club.xiaojiawei.hsscriptbase.enums.ModeEnum
@@ -37,11 +38,13 @@ object ScreenLogListener :
         var index = 0
         var finalCurrMode: ModeEnum? = null
         var finalNextMode: ModeEnum? = null
+        var finalScreenName: String? = null
         while (true) {
             line = logFile!!.readLine()
             if (line == null) break
             if ((line.indexOf(CURR_MODE_STR).also { index = it }) != -1) {
-                finalCurrMode = ModeEnum.fromString(line.substring(index + CURR_MODE_STR_LEN))
+                finalScreenName = line.substring(index + CURR_MODE_STR_LEN).trim()
+                finalCurrMode = ModeEnum.fromString(finalScreenName)
                 finalNextMode = null
             } else if ((line.indexOf(NEXT_MODE_STR).also { index = it }) != -1) {
                 val blankIndex = line.indexOf(" ", index)
@@ -49,6 +52,7 @@ object ScreenLogListener :
                 finalCurrMode = null
             }
         }
+        finalScreenName?.let { ScreenExit.onScreenLoaded(it, finalCurrMode) }
         finalCurrMode?.let {
             Mode.currMode = finalCurrMode
         } ?: let {
@@ -97,11 +101,17 @@ object ScreenLogListener :
                 }.onFailure {
                     log.warn { "日志打印时间解析出错" }
                 }
-                Mode.currMode = ModeEnum.fromString(l.substring(index + CURR_MODE_STR_LEN))
+                val screenName = l.substring(index + CURR_MODE_STR_LEN).trim()
+                val mode = ModeEnum.fromString(screenName)
+                Mode.currMode = mode
+                // 脚本不认识的界面没有对应的策略，停留太久时由 ScreenExit 重启游戏
+                ScreenExit.onScreenLoaded(screenName, mode)
             } else if ((l.indexOf(NEXT_MODE_STR).also { index = it }) != -1) {
                 val blankIndex = l.indexOf(" ", index)
                 Mode.nextMode = ModeEnum.fromString(l.substring(index + NEXT_MODE_STR_LEN, blankIndex))
             } else if (l.contains("OnDestroy()")) {
+                // 炉石自己退出时没有人查询过它的进程，这行日志就是它最后还在运行的证据
+                GameUtil.noteGameAlive()
                 Thread.sleep(2000)
                 GameUtil.isAliveOfGame().isFalse {
                     log.info { "检测到游戏关闭，准备重启游戏" }

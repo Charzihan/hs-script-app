@@ -1,5 +1,7 @@
 package club.xiaojiawei.hsscript.enums
 
+import club.xiaojiawei.hsscript.platform.OS
+
 /**
  * 鼠标控制模式
  * @author 肖嘉威
@@ -17,12 +19,15 @@ enum class MouseControlModeEnum(val code: Int, val comment: String) {
 
 
     companion object {
+        private val fallback: MouseControlModeEnum
+            get() = if (OS.isMac) EVENT else MESSAGE
+
         fun fromString(tagEnumName: String?): MouseControlModeEnum {
-            if (tagEnumName.isNullOrBlank()) return MESSAGE
+            if (tagEnumName.isNullOrBlank()) return fallback
             return try {
                 MouseControlModeEnum.valueOf(tagEnumName.uppercase())
             } catch (_: IllegalArgumentException) {
-                MESSAGE
+                fallback
             }
         }
     }

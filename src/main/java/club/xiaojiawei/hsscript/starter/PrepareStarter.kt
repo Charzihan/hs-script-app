@@ -6,6 +6,7 @@ import club.xiaojiawei.hsscript.controller.javafx.MainController
 import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.enums.GameLogModeEnum
 import club.xiaojiawei.hsscript.enums.WindowEnum
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.status.ScriptStatus
 import club.xiaojiawei.hsscript.utils.*
 import club.xiaojiawei.hsscriptbase.config.log
@@ -47,7 +48,10 @@ class PrepareStarter : AbstractStarter() {
     }
 
     private fun checkGameLogMode() {
-        ScriptStatus.gameLogMode = if (ConfigUtil.getInt(ConfigEnum.GAME_LOG_LIMIT) < 0) {
+        ScriptStatus.gameLogMode = if (OS.isMac) {
+            // 内存日志依赖注入游戏，macOS 上始终读取磁盘日志
+            GameLogModeEnum.DISK
+        } else if (ConfigUtil.getInt(ConfigEnum.GAME_LOG_LIMIT) < 0) {
             GameUtil.getLatestLogDir()?.let {
                 val modeLog = it.resolve(GAME_MODE_LOG_NAME)
                 if (!modeLog.exists() || !FileUtil.isFileLocked(modeLog.absolutePath) || modeLog.length() < 200) {

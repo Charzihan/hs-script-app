@@ -1,5 +1,6 @@
 package club.xiaojiawei.hsscript.controller.javafx.settings
 
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.controls.NotificationManager
 import club.xiaojiawei.controls.PasswordTextField
 import club.xiaojiawei.hsscript.consts.GAME_CN_NAME
@@ -17,6 +18,7 @@ import javafx.fxml.Initializable
 import javafx.scene.control.Button
 import javafx.scene.control.CheckBox
 import javafx.scene.control.Hyperlink
+import javafx.scene.control.TextField
 import javafx.scene.layout.HBox
 import javafx.scene.layout.StackPane
 import javafx.scene.text.Text
@@ -45,6 +47,9 @@ class InitSettingsController : Initializable {
     protected lateinit var platformPath: Hyperlink
 
     @FXML
+    protected lateinit var account: TextField
+
+    @FXML
     protected lateinit var password: PasswordTextField
 
     @FXML
@@ -71,8 +76,11 @@ class InitSettingsController : Initializable {
         val fileChooser = FileChooser()
         fileChooser.title = "选择" + PLATFORM_CN_NAME + "程序"
         fileChooser.extensionFilters.add(
-            FileChooser.ExtensionFilter("程序", "*.exe")
+            FileChooser.ExtensionFilter("程序", if (OS.isMac) "*.app" else "*.exe")
         )
+        if (OS.isMac) {
+            fileChooser.initialDirectory = java.io.File("/Applications")
+        }
         val chooseFile = fileChooser.showOpenDialog(rootPane.ownWindow())
         if (chooseFile != null) {
             platformPath.text = chooseFile.absolutePath
@@ -95,6 +103,7 @@ class InitSettingsController : Initializable {
 
     private fun checkConfiguration(): Boolean {
         var res = true
+        ConfigUtil.putString(ConfigEnum.PLATFORM_ACCOUNT, account.text.trim(), false)
         ConfigUtil.putString(ConfigEnum.PLATFORM_PASSWORD, password.text, true)
         if (ConfigExUtil.storePlatformPath(platformPath.text)) {
             ScriptStatus.isValidPlatformProgramPath = true
@@ -125,6 +134,7 @@ class InitSettingsController : Initializable {
     private fun initValue() {
         gamePath.text = ConfigUtil.getString(ConfigEnum.GAME_PATH)
         platformPath.text = ConfigUtil.getString(ConfigEnum.PLATFORM_PATH)
+        account.text = ConfigUtil.getString(ConfigEnum.PLATFORM_ACCOUNT)
         password.text = ConfigUtil.getString(ConfigEnum.PLATFORM_PASSWORD)
         val deckPosCheckBoxList = mutableListOf<CheckBox>()
         val posList = ConfigExUtil.getChooseDeckPos()

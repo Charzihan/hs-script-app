@@ -31,21 +31,35 @@ class DiskLogFile(val filepath: String, val mode: String = "r") : LogFile {
         }
 
         bufferPos = 0
-        bufferLimit = innerFile.read(buffer)
+        val read = innerFile.read(buffer)
+        // 读到文件末尾时 read 返回 -1，bufferLimit 不能为负，否则 getPosition() 会多算 1 个字节
+        bufferLimit = read.coerceAtLeast(0)
         if (bufferLimit > 0) {
             nextFilePos = innerFile.filePointer  // 更新下次读取位置
         }
-        return bufferLimit
+        return read
     }
 
+    /**
+     * 只返回完整的行（以换行符结尾）。
+     * 游戏仍在写入时文件末尾可能只有半行，此时不消费这部分内容并返回 null，下次从该行行首重新读取，
+     * 与内存日志的行为一致（读到半行会导致按固定格式截取字符串的解析出错）。
+     */
     override fun readLine(): String? {
+        val lineStart = getPosition()
         val line = ByteArrayOutputStream()
 
         while (true) {
             // 缓冲区为空时才读取
             if (bufferPos >= bufferLimit) {
                 if (fillBuffer() == -1) {
-                    return if (line.size() > 0) line.toString(Charsets.UTF_8) else null
+                    if (line.size() > 0) {
+                        nextFilePos = lineStart
+                        needSeek = true
+                        bufferPos = 0
+                        bufferLimit = 0
+                    }
+                    return null
                 }
             }
 

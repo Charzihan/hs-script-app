@@ -2,7 +2,10 @@ package club.xiaojiawei.hsscript.service
 
 import club.xiaojiawei.hsscriptbase.config.log
 import club.xiaojiawei.hsscript.core.Core
+import club.xiaojiawei.hsscript.dll.MacNativeLib
 import club.xiaojiawei.hsscript.dll.User32ExDll
+import club.xiaojiawei.hsscript.dll.windowId
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.enums.ConfigEnum
 import club.xiaojiawei.hsscript.listener.WorkTimeListener
 import club.xiaojiawei.hsscript.status.ScriptStatus
@@ -70,6 +73,19 @@ object GameTimeoutService : Service<Int>() {
         }
     }
 
+    /**
+     * macOS 没有 WM_NULL，改为向游戏发送一次辅助功能请求：游戏卡死时请求会超时
+     */
+    private fun timeoutCheckMac(timeoutSec: Int) {
+        val pid = MacNativeLib.INSTANCE.hs_window_pid(ScriptStatus.gameHWND.windowId())
+        if (pid <= 0) return
+        if (MacNativeLib.INSTANCE.hs_is_app_responsive(pid, timeoutSec.toDouble()) == 0) {
+            log.warn { "触发游戏响应超时，超过${timeoutSec}秒，准备重启" }
+            Core.restart(true)
+            SystemUtil.delay(15_000)
+        }
+    }
+
     override fun execStart(): Boolean {
         thread =
             Thread {
@@ -78,7 +94,11 @@ object GameTimeoutService : Service<Int>() {
                         Thread.sleep(1000)
                         ScriptStatus.gameHWND ?: continue
                         if (!WorkTimeListener.working) continue
-                        timeoutCheck1(ConfigUtil.getInt(ConfigEnum.GAME_TIMEOUT))
+                        if (OS.isMac) {
+                            timeoutCheckMac(ConfigUtil.getInt(ConfigEnum.GAME_TIMEOUT))
+                        } else {
+                            timeoutCheck1(ConfigUtil.getInt(ConfigEnum.GAME_TIMEOUT))
+                        }
                     }
                 } catch (e: Exception) {
                     if (e !is InterruptedException) {

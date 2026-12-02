@@ -4,6 +4,8 @@ import club.xiaojiawei.hsscript.config.DRIVER_LOCK
 import club.xiaojiawei.hsscript.consts.ARG_PAUSE
 import club.xiaojiawei.hsscript.consts.PROGRAM_NAME
 import club.xiaojiawei.hsscript.consts.ROOT_PATH
+import club.xiaojiawei.hsscript.platform.MacLaunchAgent
+import club.xiaojiawei.hsscript.platform.OS
 import club.xiaojiawei.hsscript.utils.SystemUtil
 import club.xiaojiawei.hsscriptbase.config.log
 import com.sun.jna.*
@@ -163,8 +165,13 @@ interface CSystemDll : Library {
     object SystemPart {
 
         fun enablePowerBoot(enable: Boolean, start: Boolean = false): Boolean {
-            return File(ROOT_PATH).listFiles()
-                ?.find { it.name == "${PROGRAM_NAME}.exe" || it.name == "${PROGRAM_NAME}-native.exe" }
+            val launcher = if (OS.isMac) {
+                MacLaunchAgent.launcherFile()
+            } else {
+                File(ROOT_PATH).listFiles()
+                    ?.find { it.name == "${PROGRAM_NAME}.exe" || it.name == "${PROGRAM_NAME}-native.exe" }
+            }
+            return launcher
                 ?.let { latestJar ->
                     val countDownLatch = CountDownLatch(1)
                     var res = false
@@ -416,7 +423,7 @@ interface CSystemDll : Library {
         }
 
         val INSTANCE: CSystemDll by lazy {
-            Native.load("dll/csystem", CSystemDll::class.java)
+            if (OS.isMac) MacCSystemDll else Native.load("dll/csystem", CSystemDll::class.java)
         }
     }
 }
